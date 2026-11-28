@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=RedWitness
+GenericName=AI Penetration Testing
+Comment=Test LLM applications, chatbots and AI agents for prompt injection, jailbreaks and data leaks
+Exec=env REDWITNESS_FROM_MENU=1 redwitness open
+Icon=redwitness
+Terminal=true
+Categories=Development;Security;
+Keywords=security;pentest;llm;ai;red team;owasp;prompt injection;
+StartupNotify=false
+Actions=Stop;Status;
+
+[Desktop Action Stop]
+Name=Stop RedWitness
+Exec=env REDWITNESS_FROM_MENU=1 redwitness stop
+
+[Desktop Action Status]
+Name=Status
+Exec=env REDWITNESS_FROM_MENU=1 redwitness status

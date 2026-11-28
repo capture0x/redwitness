@@ -17,3 +17,6 @@ _archive/
 
 frontend/tsconfig.tsbuildinfo
 .pytest_cache/
+
+# Built packages
+dist/

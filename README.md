@@ -115,6 +115,15 @@ The installer checks Docker, writes `.env` with random secrets and asks three qu
 
 It then builds and starts the stack and prints the address and the first admin password. Open **http://localhost:3000** and sign in as `admin`. The installer is safe to run again; `./install.sh --yes` runs without questions (for CI), and `./install.sh --port 3100` picks another port.
 
+**Debian, Ubuntu, Kali (.deb):** download `redwitness_<version>_all.deb` from [Releases](https://github.com/capture0x/redwitness/releases) and install it; then start **RedWitness** from the application menu or type `redwitness`.
+
+```bash
+sudo apt install ./redwitness_*_all.deb
+redwitness            # first run: asks the same questions, builds, starts and opens the browser
+```
+
+`redwitness stop | status | logs | setup | password | update | reset` manage the stack; your settings and secrets stay in `~/.local/share/redwitness`. Your user needs Docker access (`sudo usermod -aG docker $USER`, then sign in again).
+
 <details>
 <summary><b>Install without the installer</b></summary>
 
@@ -526,6 +535,7 @@ docs/               Architecture, design decisions, E2E output (screenshots, PDF
 runner/             Isolated sandbox runner (no network, read-only), used for sandboxed verification
 scripts/            init-env.sh (secrets), setup-wizard.sh, secret-leak-check.sh
 install.sh          Interactive installer
+packaging/deb/      Debian package: redwitness command, menu entry and icon (build-deb.sh)
 docker-compose.yml  The whole stack with one command
 .github/            CI, Dependabot, issue and pull request templates
 LICENSE             GNU AGPL-3.0

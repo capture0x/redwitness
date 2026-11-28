@@ -92,3 +92,19 @@ jobs:
       - name: npm audit (frontend, production dependencies only)
         working-directory: frontend
         run: npm audit --omit=dev --audit-level=high
+
+  deb:
+    name: Debian package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and check the .deb
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq python3-pil desktop-file-utils shellcheck
+          desktop-file-validate packaging/deb/redwitness.desktop
+          shellcheck -S warning packaging/deb/redwitness packaging/deb/build-deb.sh
+          packaging/deb/build-deb.sh
+          dpkg-deb --info dist/*.deb
+          sudo dpkg -i --force-depends dist/*.deb
+          redwitness version && redwitness help >/dev/null
+          test -f /usr/share/applications/redwitness.desktop && test -f /usr/share/icons/hicolor/256x256/apps/redwitness.png

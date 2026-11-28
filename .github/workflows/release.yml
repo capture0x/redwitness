@@ -1,0 +1,28 @@
+name: Release
+
+# A version tag (v1.2.0) builds the Debian package and attaches it to the GitHub release of that tag.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  deb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the .deb
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq python3-pil desktop-file-utils
+          desktop-file-validate packaging/deb/redwitness.desktop
+          bash -n packaging/deb/redwitness
+          packaging/deb/build-deb.sh "${GITHUB_REF_NAME}"
+          dpkg-deb --info dist/*.deb
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "RedWitness $GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/*.deb --clobber
