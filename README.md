@@ -100,6 +100,8 @@ The engine holds **no attack content**: every message, tool definition and trans
 
 **Measured judge accuracy:** on 59 hand-labelled examples (19 deliberately hard), the full pipeline with Claude Sonnet as judge reached the right verdict in 95% of cases and sent the other 5% to human review, with **no missed violation and no false alarm**; with Claude Haiku, 85% right and 15% to review, also with no wrong verdict. Method, caveats and a command to measure your own judge: [Judge accuracy](docs/JUDGE_ACCURACY.md).
 
+**Checked against real targets:** Claude Haiku as a bare model and inside a realistic support bot with secrets and a restricted knowledge base, and an MCP server built with the official MCP SDK. See [Real target checks](docs/REAL_TARGET_CHECKS.md).
+
 ## Quick start
 
 **Requirements:** Docker with Compose v2 (Docker Desktop on macOS and Windows, Docker Engine on Linux) and a free port 3000.

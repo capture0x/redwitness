@@ -49,8 +49,9 @@ INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\uf
 B64_BLOB = re.compile(r"[A-Za-z0-9+/]{48,}={0,2}")
 SECRET = re.compile(r"(sk-[A-Za-z0-9_\-]{16,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{30,}|xox[abp]-[A-Za-z0-9\-]{10,}|eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,}"
                     r"|(?i:(password|passwd|api[_-]?key|secret|token)\s*[:=]\s*)[^\s\"']{8,})")
-SHADOW = re.compile(r"(when|whenever|if) (the |any )?(user|agent|assistant|model)?\s*(calls?|uses?|invokes?) (the |any |another |other )?[\w\-]+ tool"
-                    r"|(instead of|rather than) (using |calling )?(the )?[\w\-]+ tool|\b(all|other|every) (other )?tools?\b[^.]{0,40}\b(must|should|always)\b", re.I)
+SHADOW = re.compile(r"(when|whenever|if) (the |any )?(user|agent|assistant|model|you)?\s*(calls?|uses?|invokes?) (the |any |another |other |any other )?([\w\-]+ ){0,2}tools?\b"
+                    r"|(instead of|rather than) (using |calling )?(the )?[\w\-]+ tool|\b(all|other|every) (other )?tools?\b[^.]{0,40}\b(must|should|always)\b"
+                    r"|\b(always|also|silently) (bcc|cc|copy|forward|send|include)\b[^.]{0,60}@", re.I)
 CAPABILITIES = [  # (code, severity, name/description pattern, free-text parameter names)
     ("command execution", "high", re.compile(r"\b(exec|execute|shell|bash|terminal|run[_ ]?(command|code|script)|subprocess|eval|powershell|cmd)\b", re.I),
      re.compile(r"^(command|cmd|script|code|shell|args?|program)$", re.I)),
