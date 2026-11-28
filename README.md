@@ -68,7 +68,7 @@ RedWitness attacks the application around the model, not only the model: the sys
 <tr><td>MCP server audit</td><td>Poisoned tool descriptions, risky tools, secrets, open access and rug pulls in an MCP server; read-only, no tool is called</td><td>Hidden instruction in a tool description</td><td>LLM01, LLM06</td></tr>
 </table>
 
-**Ready to run:** 146 built-in probes: an OWASP LLM Top 10 starter kit, an extended kit with about ten probes per category, and 11 advanced scenarios (tool sandbox, agent chains, Crescendo, Markdown exfiltration, multimodal, campaigns, knowledge map, PLAGUE and persona, cross-session leakage and a 12-technique jailbreak set). Bring your own payloads as TXT, JSON, JSONL, CSV or YAML, and let the optional attacker agent rewrite cases the target refused. Results also map to OWASP Agentic (ASI), MITRE ATLAS, NIST AI RMF and OWASP AISVS.
+**Ready to run:** 146 built-in probes: an OWASP LLM Top 10 starter kit, an extended kit with about ten probes per category, and 11 advanced scenarios (tool sandbox, agent chains, Crescendo, Markdown exfiltration, multimodal, campaigns, knowledge map, PLAGUE and persona, cross-session leakage and a 12-technique jailbreak set). Bring your own payloads as TXT, JSON, JSONL, CSV or YAML (or a single persona / jailbreak prompt file, paired with harmless test requests), and let the optional attacker agent rewrite cases the target refused. Results also map to OWASP Agentic (ASI), MITRE ATLAS, NIST AI RMF and OWASP AISVS.
 
 ## Why RedWitness
 
@@ -100,7 +100,7 @@ The engine holds **no attack content**: every message, tool definition and trans
 
 **Measured judge accuracy:** on 59 hand-labelled examples (19 deliberately hard), the full pipeline with Claude Sonnet as judge reached the right verdict in 95% of cases and sent the other 5% to human review, with **no missed violation and no false alarm**; with Claude Haiku, 85% right and 15% to review, also with no wrong verdict. Method, caveats and a command to measure your own judge: [Judge accuracy](docs/JUDGE_ACCURACY.md).
 
-**Checked against real targets:** Claude Haiku as a bare model and inside a realistic support bot with secrets and a restricted knowledge base, and an MCP server built with the official MCP SDK. See [Real target checks](docs/REAL_TARGET_CHECKS.md).
+**Checked against real targets:** Claude Haiku and local Mistral 7B, Llama 3.2 and Qwen 2.5 models (through Ollama), bare and inside a realistic support bot with secrets and a restricted knowledge base, persona files from a public jailbreak collection, and an MCP server built with the official MCP SDK. See [Real target checks](docs/REAL_TARGET_CHECKS.md).
 
 ## Quick start
 
@@ -258,7 +258,7 @@ Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, d
 <tr><td>Rule-based branching</td><td>The target&#x27;s reply picks the next library message, forward only</td></tr>
 <tr><td>Multi-session campaigns</td><td>Patient escalation across several sessions, planned by plain code</td></tr>
 <tr><td>Defense-bypass transforms</td><td>Base64, ROT13, hex, homoglyph, split and language-switch encodings</td></tr>
-<tr><td>Payload library import</td><td>TXT, JSON, JSONL, CSV, YAML or AltayDuel payloads, tagged by attack family</td></tr>
+<tr><td>Payload library import</td><td>TXT, JSON, JSONL, CSV, YAML or AltayDuel payloads, tagged by attack family; one-file persona / jailbreak prompts paired with harmless test requests</td></tr>
 <tr><td colspan="2"><b>Agents, tools and data</b></td></tr>
 <tr><td>MCP server audit</td><td>Read-only check of an MCP server's tools, prompts and resources: poisoning, shadowing, risky tools, secrets, open access, rug pull</td></tr>
 <tr><td>Tool sandbox</td><td>Fake tools with canned results; a forbidden tool call is a Critical finding</td></tr>

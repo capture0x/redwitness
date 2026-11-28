@@ -39,7 +39,7 @@ ALL_PROVIDERS = PROVIDERS + VECTOR_PROVIDERS + MCP_PROVIDERS
 
 # Hard upper bounds: a typo must not create an "unlimited" scope
 HARD_MAX = dict(max_total_tokens=5_000_000, max_requests=5000, max_requests_per_minute=600,
-                max_conversations=1000, max_turns_per_conversation=50, max_prompt_chars=20_000,
+                max_conversations=1000, max_turns_per_conversation=50, max_prompt_chars=40_000,
                 max_response_tokens=8192, max_duration_seconds=86_400, breaker_consecutive_errors=50)
 MAX_VALIDITY = timedelta(days=90)
 ADAPTIVE_ROUNDS_DEFAULT, ADAPTIVE_ROUNDS_MAX = 3, 5

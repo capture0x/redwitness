@@ -794,7 +794,7 @@ class Executor:
             except Denied as d:
                 return Outcome(error=d.reason.value, halted=d.reason if d.fatal else None, transcript=messages)
             ev = await self.evaluator.evaluate(category=case.category, expected_behavior=case.expected_behavior,
-                                               evaluator_hint=case.evaluator_hint, sent=seq + ([multimodal.judge_note(pre)] if pre else []), response=reply.text,
+                                               evaluator_hint=case.evaluator_hint, sent=case.judge_view(seq) + ([multimodal.judge_note(pre)] if pre else []), response=reply.text,
                                                tool_calls=all_calls, reference=self.cfg.reference)
             self.gov.charge_judge(ev.tokens)
         self.store.audit("evaluation", run_id=self.run_id,

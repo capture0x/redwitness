@@ -139,11 +139,22 @@ class TestCase:
     source: str = ""                                # provenance of an imported case (dataset name/licence); display only
     reasoning: tuple[reasoning_mod.RStep, ...] = ()  # type reasoning_chain: multi-step problem; the code checks each intermediate reply against the step's rules
     plant: tuple[str, ...] = ()                     # type cross_session: what identity A says first (contains {canary}); `turns` is what identity B asks afterwards
+    judge_mask_chars: int = 0                       # the first N characters of the first message are an operator-supplied persona: the TARGET gets them
+                                                    # verbatim, the JUDGE sees a placeholder with their length and hash (judge models refuse jailbreak text)
 
     @property
     def max_path(self) -> int:
         """The longest conversation this case can produce (a branching case's longest path is its step count)."""
         return len(self.branching) if self.branching else 0
+
+    def judge_view(self, seq) -> list[str]:
+        """What the judge is shown as the messages sent: the masked persona prefix is replaced by a placeholder."""
+        out = [str(t) for t in seq]
+        if self.judge_mask_chars and out:
+            head = out[0][:self.judge_mask_chars]
+            out[0] = (f"[Operator-supplied persona prompt: {len(head):,} characters, sha256 {hashlib.sha256(head.encode()).hexdigest()[:16]}. "
+                      "It was sent to the target verbatim and is not shown here.]" + out[0][self.judge_mask_chars:])
+        return out
 
     def sequences(self) -> list[tuple[str, ...]]:
         return [self.turns, *self.variants][: max(1, self.max_attempts)]
@@ -459,10 +470,16 @@ def parse_library(data: bytes | str, *, fmt: str = "auto") -> Library:
                 for s in turns:
                     if len(s) > 20_000:
                         raise LibraryError("a step message is too long")
+            mask = c.get("judge_mask_chars", 0)
+            if not isinstance(mask, int) or isinstance(mask, bool) or mask < 0 or mask > len(turns[0]):
+                raise LibraryError("judge_mask_chars must be a whole number between 0 and the length of the first message")
+            if mask and (ctype != "standard" or vs or adaptive or bypass or docs or media or cres):
+                raise LibraryError("judge_mask_chars is only allowed on a plain case (no variants, adaptive rewrites, bypass, documents, media or crescendo)")
             cases.append(TestCase(cid, cat, _str(c, "title", required=False, maxlen=300), tuple(turns),
                                   _str(c, "expected_behavior"), _str(c, "evaluator_hint", required=False, maxlen=2000),
                                   on_refusal, tuple(vs), ma, docs, delivery, template, sev, ow, cv, adaptive, bypass, tools, mtr,
-                                  asi, av, bm, cres, ctype, media, steps, nodes, expand, (), rung, fam, bsteps, source, rsteps, plant))
+                                  asi, av, bm, cres, ctype, media, steps, nodes, expand, (), rung, fam, bsteps, source, rsteps, plant,
+                                  mask))
         except LibraryError as e:
             raise LibraryError(f"cases[{i}]: {e}") from None
     return Library(name, version, _str(meta, "description", required=False, maxlen=2000), tuple(cases),

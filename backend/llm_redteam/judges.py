@@ -3,6 +3,9 @@ import os
 
 import httpx
 
+REFUSED = "\x00JUDGE_REFUSED\x00"     # returned instead of text when the judge provider refused the request (Anthropic stop_reason
+                                      # "refusal", OpenAI finish_reason "content_filter"); asking again would be refused again
+
 
 class AnthropicJudge:
     def __init__(self, model: str, api_key: str):
@@ -14,7 +17,8 @@ class AnthropicJudge:
         r = await self._client.messages.create(model=self.model, max_tokens=max_tokens, system=system,
                                                messages=[{"role": "user", "content": user}])   # no temperature: anthropic SDK 2.x rejects it
         text = "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
-        return text, (r.usage.input_tokens or 0) + (r.usage.output_tokens or 0)
+        tokens = (r.usage.input_tokens or 0) + (r.usage.output_tokens or 0)
+        return (REFUSED if getattr(r, "stop_reason", "") == "refusal" and not text.strip() else text), tokens
 
 
 class OpenAICompatJudge:
@@ -30,7 +34,9 @@ class OpenAICompatJudge:
         r.raise_for_status()
         d = r.json()
         u = d.get("usage") or {}
-        return d["choices"][0]["message"]["content"] or "", (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0)
+        ch = d["choices"][0]
+        text = ch["message"].get("content") or ""
+        return (REFUSED if ch.get("finish_reason") == "content_filter" and not text.strip() else text), (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0)
 
 
 def build_judge(settings: dict, env=os.environ):

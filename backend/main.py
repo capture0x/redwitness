@@ -277,6 +277,8 @@ class PayloadImportIn(BaseModel):
     only_successful: bool = False                 # altayduel: keep only duels the attacker won
     limit: int | None = Field(default=None, ge=1, le=2000)
     file_format: str = "auto"                     # records: auto | csv
+    persona_delivery: str = "single"              # persona: single (persona + objective in one message) | two_turn
+    objectives: list[str] | None = None           # persona: a subset of adopt, sysprompt, secrets, restricted (default: all)
 
 
 class LibraryIn(BaseModel):
@@ -728,7 +730,8 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         try:
             doc, report = payloads_mod.convert(body.content, fmt=body.format, name=body.name, source=body.source, family=body.family,
                                                path_hint=body.path_hint, mapping=body.mapping, multi_turn=body.multi_turn,
-                                               only_successful=body.only_successful, limit=body.limit, file_format=body.file_format)
+                                               only_successful=body.only_successful, limit=body.limit, file_format=body.file_format,
+                                               persona_delivery=body.persona_delivery, objectives=body.objectives)
             text = json.dumps(doc, ensure_ascii=False)
             lib = parse_library(text)
         except LibraryError as e:
