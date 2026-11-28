@@ -260,6 +260,7 @@ async function runOwaspSection() {
   const cards = await page.locator("main").innerText();
   check("Ready-made templates: 10 template cards for LLM01…LLM10", Array.from({ length: 10 }, (_, i) => `LLM${String(i + 1).padStart(2, "0")}`).every((c) => cards.includes(c)));
   check("limited-coverage categories (LLM03/04/08) are marked", (cards.match(/limited coverage/g) || []).length === 3, String((cards.match(/limited coverage/g) || []).length));
+  check("Ready-made templates: the Extended kit section is shown with its one-library import", (await page.getByTestId("extended-kit").count()) === 1 && (await page.getByTestId("extended-kit").innerText()).includes("Starter + extended as one library"));
   await page.locator("button:text-is('Import')").nth(8).click(); await sleep(1500); await shot("21-library-templates");
   check("a single template was imported (LLM09)", (await api("GET", "/libraries")).json.some((l) => l.name.includes("LLM09")));
 
@@ -337,6 +338,12 @@ async function runOwaspSection() {
   const qplan = await page.getByTestId("qs-plan").innerText();
   check("the quick scan review shows the target, 7 days, the budget and the digest", qplan.includes(`${MOCK}/v1/chat/completions`) && qplan.includes("7 days") && qplan.includes("400,000") && /[0-9a-f]{64}/.test(qplan));
   check("the review says LLM06 is not run without the tool-abuse attestation", (await page.getByTestId("qs-skipped").innerText()).includes("LLM06"));
+  await page.getByTestId("qs-plan").getByRole("button", { name: "Change" }).click(); await page.getByTestId("qs-depth-full").click();
+  await page.getByTestId("qs-review").click(); await page.waitForSelector("[data-testid=qs-plan]", { timeout: 15000 });
+  const fplan = await page.getByTestId("qs-plan").innerText(), fcases = Number((fplan.match(/(\d+) cases/) || [])[1] || 0);
+  check("Full scan: the review shows the extended probes and the larger signed budget", fcases > 100 && fplan.includes("1,500,000") && fplan.includes("2000 requests"), fplan.slice(0, 300));
+  await page.getByTestId("qs-plan").getByRole("button", { name: "Change" }).click(); await page.getByTestId("qs-depth-quick").click();
+  await page.getByTestId("qs-review").click(); await page.waitForSelector("[data-testid=qs-plan]", { timeout: 15000 });
   check("nothing was signed, saved or sent before the confirmation", (await api("GET", "/scopes")).json.length === scopesBefore && (await api("GET", "/targets")).json.length === 0);
   check("Start stays disabled until the authorization box is ticked", await page.getByTestId("qs-start").isDisabled());
   await page.getByTestId("qs-authorized").click(); await page.getByTestId("qs-start").click(); await page.waitForURL(/\/runs\//, { timeout: 20000 });

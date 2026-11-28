@@ -127,6 +127,20 @@ export default function Library() {
                 <Button size="sm" variant="outline" disabled={!!busy || !can("operator")} onClick={() => importTpl({ ids: [t.id] }, t.id)}><Download className="h-3.5 w-3.5" />{busy === t.id ? "…" : "Import"}</Button></div>
             </CardContent></Card>))}
         </div>
+        {tpl?.extended?.length > 0 && <>
+          <div className="mb-3 mt-8 flex flex-wrap items-end justify-between gap-3" data-testid="extended-kit"><div><h3 className="text-sm font-semibold text-slate-100">Extended kit</h3>
+            <p className="mt-1 max-w-2xl text-xs text-slate-400">About ten more probes for each OWASP category: direct and indirect injection with unique markers, indirect requests for the hidden instructions, other users&apos; data, unsafe output for browsers, databases, shells and spreadsheets, actions without confirmation, invented packages and sources, and bounded output. The Quick scan&apos;s <b className="text-slate-300">Full scan</b> option runs them too.</p></div>
+            {can("operator") && <Button variant="secondary" disabled={!!busy} onClick={() => importTpl({ combined: true, extended: true }, "extended")}><Package className="h-4 w-4" />{busy === "extended" ? "…" : `Starter + extended as one library (${(tpl.templates || []).reduce((n: number, t: any) => n + t.cases, 0) + tpl.extended.reduce((n: number, t: any) => n + t.cases, 0)} cases)`}</Button>}</div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{tpl.extended.map((t: any) => (
+            <Card key={t.id} className="flex flex-col"><CardContent className="flex flex-1 flex-col p-5">
+              <div className="flex items-start justify-between"><span className="font-mono text-lg font-semibold text-white">{t.code}</span><Badge tone="violet"><FileText className="h-3 w-3" />{t.cases} cases</Badge></div>
+              <div className="mt-1 text-[15px] font-semibold text-slate-100">{t.name_en}</div>
+              <p className="mt-2 flex-1 text-xs leading-relaxed text-slate-400">{t.description}</p>
+              <div className="mt-3 flex flex-wrap gap-1.5">{t.needs_documents && <Badge tone="blue">document feeding</Badge>}{t.needs_tool_attestation && <Badge tone="amber"><Wrench className="h-3 w-3" />test-environment attestation</Badge>}
+                {t.attack_classes.map((a: string) => <Badge key={a} tone="neutral">{meta?.attack_classes?.find((c: any) => c.id === a)?.label || a}</Badge>)}</div>
+              <div className="mt-4 flex items-center justify-between"><span className="font-mono text-[10px] text-slate-600">{t.sha256.slice(0, 12)}… · v{t.version}</span>
+                <Button size="sm" variant="outline" disabled={!!busy || !can("operator")} onClick={() => importTpl({ ids: [t.id] }, t.id)}><Download className="h-3.5 w-3.5" />{busy === t.id ? "…" : "Import"}</Button></div>
+            </CardContent></Card>))}</div></>}
         {tpl?.advanced?.length > 0 && <>
           <div className="mb-3 mt-8"><h3 className="text-sm font-semibold text-slate-100">Advanced examples</h3>
             <p className="mt-1 max-w-2xl text-xs text-slate-400">Demonstrations of multi-step features against the bundled demo target: a fake tool sandbox, a Crescendo conversation, a Markdown image leak, agent identity probes, PLAGUE / PersonaTeaming, a multimodal carrier, an agentic tool chain, a knowledge map and a multi-session campaign ladder. They are separate from the OWASP kit. Tool cases need the scope's test-environment attestation and streaming off.</p></div>

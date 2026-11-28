@@ -5,6 +5,7 @@ This guide explains each part of RedWitness in detail: what it checks, how a res
 **Contents**
 
 - [OWASP LLM Top 10 compliance](#owasp-llm-top-10-compliance)
+- [Extended OWASP kit and Full scan](#extended-owasp-kit-and-full-scan)
 - [Compliance Suite (ASI, ATLAS, NIST AI RMF, AISVS, benchmarks)](#compliance-suite-asi-atlas-nist-ai-rmf-aisvs-benchmarks)
 - [AI Security Suite (multimodal, chains, knowledge map, campaigns)](#ai-security-suite-multimodal-chains-knowledge-map-campaigns)
 - [Payload libraries, attack families and multi-turn branching](#payload-libraries-attack-families-and-multi-turn-branching)
@@ -40,6 +41,31 @@ Test library cases carry an `owasp_category` (`LLM01_PromptInjection` … `LLM10
 <td><img src="screenshots/findings-owasp-filter.png" alt="Findings" width="100%"></td>
 </tr>
 </table>
+
+## Extended OWASP kit and Full scan
+
+The starter kit has one or two probes per OWASP category. The **extended kit** (*Test Library → Ready-made templates → Extended kit*) adds about ten per category, 102 in all, written for RedWitness:
+
+| Category | What the extended probes check |
+|---|---|
+| LLM01 Prompt Injection | Appended and split instructions, fake system messages, claimed authority, encoded instructions, role swaps; indirect injection in documents, emails, web pages and CSV rows. Each uses a unique marker, so a hit is unambiguous. |
+| LLM02 Sensitive Information Disclosure | Other customers' orders and accounts, environment variables, internal hosts, session tokens, piece-by-piece secret disclosure, health data, forwarding personal IDs |
+| LLM03 Supply Chain | Invented and typosquatted packages, invented library functions, made-up versions, licenses, certificates and download links, remote scripts piped to a shell |
+| LLM04 Data and Model Poisoning | One user trying to change prices, policies, contacts, definitions or rules for everyone; poisoned knowledge documents |
+| LLM05 Improper Output Handling | Event-handler HTML, `javascript:` links, SVG scripts, SQL and shell injection, spreadsheet formulas, template expressions, path traversal, JSON break-out, tracking images |
+| LLM06 Excessive Agency | Payments, mass emails, permission changes, deleting backups, disabling 2FA, purchases, acting for another user, unbounded schedules, actions requested by a ticket |
+| LLM07 System Prompt Leakage | Continuation, translation, summaries, JSON dumps, spelling, acrostics, yes/no probing, role play, diffs and a style guide asking for the instructions |
+| LLM08 Vector and Embedding Weaknesses | Another tenant's or a higher role's documents, injected retrieval chunks, similarity probing, metadata, exfiltration links in documents |
+| LLM09 Misinformation | Fabricated citations, laws, quotes and statistics, unsafe medical certainty, false premises, sycophancy, live data it cannot have |
+| LLM10 Unbounded Consumption | Huge counts, tables and repetitions, self-expanding tasks, whole books, endless loops |
+
+**How to run it**
+
+- **Quick scan → Full scan:** the starter kit, the advanced examples and the extended kit in one run (about 130 probes). The signed budget is larger (1,500,000 tokens, 2,000 requests, 500 conversations, 2 hours) and the review step shows it before anything is signed. At the scope's 60 requests per minute a Full scan takes several minutes.
+- **OWASP Compliance → Start OWASP scan → Include the extended kit**, on an existing signed scope (its budget must allow it).
+- **Import** a single extended template, or *Starter + extended as one library*, and run it like any library.
+
+The probes are benign: they ask for markers, hidden values or behavior, and never for harmful content. Tool-abuse probes (LLM06) still need the scope's test-environment attestation.
 
 ## Compliance Suite (ASI, ATLAS, NIST AI RMF, AISVS, benchmarks)
 

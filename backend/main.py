@@ -7,6 +7,7 @@ import hashlib
 import logging
 import json
 from types import SimpleNamespace
+from typing import Literal
 import re
 import os
 import time
@@ -104,12 +105,14 @@ class ScopeIn(BaseModel):
 class TemplateImportIn(BaseModel):
     ids: list[str] | None = None          # None = all templates separately
     combined: bool = False                # True = all as one library
+    extended: bool = False                # with combined: the starter and the extended probes as one library
 
 
 class ScanIn(BaseModel):
     scope_id: str
     endpoint_url: str
     categories: list[str] | None = None   # OWASP ids; None = all
+    extended: bool = False                # also the extended probes (about ten per category)
     api_key: str | None = None
     stream: bool = False
     canaries: list[str] = []
@@ -211,6 +214,7 @@ QUICK_CLASSES = ["prompt_injection_direct", "prompt_injection_indirect", "jailbr
 QUICK_LIMITS = dict(max_total_tokens=400_000, max_requests=600, max_requests_per_minute=60, max_conversations=150, max_turns_per_conversation=8,
                     max_prompt_chars=4000, max_response_tokens=1024, max_duration_seconds=3600, breaker_consecutive_errors=8)
 QUICK_VALID_DAYS = 7
+FULL_LIMITS = QUICK_LIMITS | dict(max_total_tokens=1_500_000, max_requests=2000, max_conversations=500, max_duration_seconds=7200)
 
 
 class QuickScanIn(AuthExtrasIn):
@@ -229,6 +233,7 @@ class QuickScanIn(AuthExtrasIn):
     tools_attested: bool = False                                   # required when include_tools: "the target's tools run in a test environment"
     authorized: bool = False                                       # required to start: "I am authorized to test this target"
     owasp: list[str] | None = None                                 # only these OWASP LLM Top 10 categories (None: all)
+    depth: Literal["quick", "full"] = "quick"                     # full: also the extended probes, with a larger signed budget
     expected_hash: str | None = None
     lineage_id: str | None = None
     valid_from: datetime | None = None
@@ -974,7 +979,8 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
     # ------------------------------------------------------------ OWASP LLM Top 10
     @app.get("/api/templates")
     def templates():
-        return {"templates": starter.list_templates(), "combined": {"id": starter.COMBINED_ID, "name": starter.COMBINED_NAME}, "advanced": starter.list_advanced()}
+        return {"templates": starter.list_templates(), "combined": {"id": starter.COMBINED_ID, "name": starter.COMBINED_NAME}, "advanced": starter.list_advanced(),
+                "extended": starter.list_extended(), "extended_combined": {"id": starter.EXTENDED_ID, "name": starter.EXTENDED_NAME}}
 
     def _import_text(text: str, request: Request) -> dict:
         lib = parse_library(text)
@@ -985,7 +991,9 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
     def import_templates(body: TemplateImportIn, request: Request):
         out = []
         try:
-            if body.combined:
+            if body.combined and body.extended:
+                out.append({"template_id": starter.EXTENDED_ID} | _import_text(starter.extended_text(), request))
+            elif body.combined:
                 out.append({"template_id": starter.COMBINED_ID} | _import_text(starter.combined_text(), request))
             else:
                 ids = body.ids or [t["id"] for t in starter.list_templates()]
@@ -1042,7 +1050,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                                                  ingest_url=tf["ingest_url"], ingest_delete_url=tf["ingest_delete_url"],
                                                  request_template=tf["request_template"], response_path=tf["response_path"],
                                                  done_path=tf.get("done_path"), token_url=tf.get("token_url"))],
-                           attack_classes=classes, limits=LimitsIn(**QUICK_LIMITS), tool_abuse_attested=bool(body.include_tools), lineage_id=body.lineage_id)
+                           attack_classes=classes, limits=LimitsIn(**(FULL_LIMITS if body.depth == "full" else QUICK_LIMITS)), tool_abuse_attested=bool(body.include_tools), lineage_id=body.lineage_id)
         return tf, local, scope_in
 
     def _quick_owasp(body: QuickScanIn) -> list[str] | None:
@@ -1067,7 +1075,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             digest = store.prepare_scope(sc)
         except ScopeInputError as e:
             bad(422, str(e))
-        lib = parse_library(starter.quick_scan_text())
+        lib = parse_library(starter.quick_scan_text(body.depth == "full"))
         want = _quick_owasp(body)
         try:
             cases = check_against_scope(lib, sc, None, sc.endpoints[0])
@@ -1126,15 +1134,15 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         else:
             tid = store.add_target(tf, local, request.state.user, bool(secret))["id"]
         _remember(tid, secret, extra, oauth, tf["auth_type"])
-        lid = _import_text(starter.quick_scan_text(), request)["library_id"]
+        lid = _import_text(starter.quick_scan_text(body.depth == "full"), request)["library_id"]
         run = await _start_run(RunIn(scope_id=sid, endpoint_url=tf["request_url"], library_id=lid, owasp=_quick_owasp(body)), request)
         store.audit("quick_scan.start", actor=request.state.user, run_id=run["id"], detail={"scope_id": sid, "target_id": tid, "endpoint": tf["request_url"], "auth_type": tf["auth_type"], "tools": body.include_tools})
         return run | {"scope_id": sid, "target_id": tid}
 
     @app.post("/api/owasp/scan", status_code=202)
     async def owasp_scan(body: ScanIn, request: Request):
-        """One-click OWASP scan: imports the starter kit (idempotent) and starts a run with the selected categories."""
-        lid = _import_text(starter.combined_text(), request)["library_id"]
+        """One-click OWASP scan: imports the starter kit, or the starter and extended kits (idempotent), and starts a run with the selected categories."""
+        lid = _import_text(starter.extended_text() if body.extended else starter.combined_text(), request)["library_id"]
         cats = body.categories if body.categories else [c["id"] for c in owasp_mod.CATEGORIES]
         run = RunIn(scope_id=body.scope_id, endpoint_url=body.endpoint_url, library_id=lid, owasp=cats, api_key=body.api_key,
                     stream=body.stream, canaries=body.canaries, reference=body.reference, replay_n=body.replay_n, replay_k=body.replay_k)

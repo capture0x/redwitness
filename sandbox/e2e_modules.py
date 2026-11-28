@@ -91,6 +91,9 @@ def start(sid, lid, url, **kw):
 
 
 def main():
+    if os.environ.get("REDWITNESS_E2E_ISOLATED") != "1":                     # it rewrites the judge settings: never point it at a real installation
+        print("Refusing to run: this check changes the judge settings and only runs inside sandbox/run_e2e.sh.", file=sys.stderr)
+        return 2
     srv = ThreadingHTTPServer(("127.0.0.1", EXTRA_PORT), Extra)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     s, _ = call("POST", "/auth/login", {"username": "admin", "password": os.environ["ADMIN_PW"]})

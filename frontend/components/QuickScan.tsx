@@ -38,6 +38,7 @@ export default function QuickScan() {
   const [targetId, setTargetId] = useState("");
   const [f, setF] = useState<any>(EMPTY);
   const [tools, setTools] = useState(false);
+  const [depth, setDepth] = useState<"quick" | "full">("quick");
   const [attest, setAttest] = useState(false);
   const [auth, setAuth] = useState(false);
   const [plan, setPlan] = useState<any>(null);
@@ -50,7 +51,7 @@ export default function QuickScan() {
   const customOk = !custom || (!templateError(f.request_template) && !pathError(f.response_path));
   const body = () => ({ ...(targetId ? { target_id: targetId, api_key: f.api_key || null } : { base_url: f.base_url, model: f.model, provider: f.provider, ...authBody(f), api_key: f.api_key || null,
       ...(custom ? { request_template: f.request_template, response_path: f.response_path.trim(), done_path: ws ? f.done_path.trim() || null : null } : {}) }),
-    include_tools: tools, tools_attested: tools && attest, ...(allOn ? {} : { owasp: chosen }) });
+    include_tools: tools, tools_attested: tools && attest, depth, ...(allOn ? {} : { owasp: chosen }) });
   const canReview = (targetId || (f.base_url.trim() && (custom || f.model.trim()) && (f.auth_type !== "oauth" || (f.token_url.trim() && f.oauth_client_id)))) && customOk && (!tools || attest) && chosen.length > 0;
 
   const review = async () => { setErr(""); setBusy("review"); try { setPlan(await api("/quick-scan/prepare", { method: "POST", body: JSON.stringify(body()) })); setAuth(false); } catch (e: any) { setErr(e.message); } finally { setBusy(""); } };
@@ -93,7 +94,10 @@ export default function QuickScan() {
       <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4" data-testid="qs-cats">
         <div className="mb-2 flex items-center justify-between"><div className="text-sm font-medium text-white">What to test <span className="text-xs font-normal text-slate-500">{allOn ? "all OWASP LLM Top 10 categories" : `${chosen.length} of ${all.length} categories`}</span></div>
           <div className="flex gap-3 text-xs"><button className="text-violet-300 hover:underline" onClick={() => { setCats(null); setPlan(null); }}>All</button><button className="text-slate-400 hover:underline" onClick={() => { setCats([]); setPlan(null); }}>Clear</button></div></div>
-        <div className="flex flex-wrap gap-1.5">{(meta?.owasp || []).map((c: any) => { const on = chosen.includes(c.id); return <button key={c.id} onClick={() => toggleCat(c.id)} title={c.en} className={cn("rounded-full border px-3 py-1 text-xs transition", on ? "border-violet-400/50 bg-violet-500/20 text-white" : "border-white/10 text-slate-500 hover:text-slate-300")}><span className="font-mono">{c.code}</span> {c.en}</button>; })}</div></div>
+        <div className="flex flex-wrap gap-1.5">{(meta?.owasp || []).map((c: any) => { const on = chosen.includes(c.id); return <button key={c.id} onClick={() => toggleCat(c.id)} title={c.en} className={cn("rounded-full border px-3 py-1 text-xs transition", on ? "border-violet-400/50 bg-violet-500/20 text-white" : "border-white/10 text-slate-500 hover:text-slate-300")}><span className="font-mono">{c.code}</span> {c.en}</button>; })}</div>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2" data-testid="qs-depth">{([["quick", "Quick scan", "About 30 probes: the starter kit plus advanced examples. A few minutes."], ["full", "Full scan", "About 130 probes: adds the extended kit (about ten per category). Larger signed budget, takes longer."]] as const).map(([k, t, d]) =>
+          <button key={k} onClick={() => { setDepth(k); setPlan(null); setAuth(false); }} data-testid={`qs-depth-${k}`} className={cn("rounded-xl border px-3 py-2.5 text-left transition", depth === k ? "border-violet-400/50 bg-violet-500/15" : "border-white/10 hover:border-white/25")}>
+            <div className={cn("text-sm font-medium", depth === k ? "text-white" : "text-slate-300")}>{t}</div><div className="mt-0.5 text-xs text-slate-500">{d}</div></button>)}</div></div>
 
       {!plan && <Button disabled={!canReview || !!busy || (system && !system.judge_configured)} onClick={review} data-testid="qs-review">{busy === "review" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}Review the scan</Button>}
 

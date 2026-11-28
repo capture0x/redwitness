@@ -24,6 +24,7 @@ export default function OwaspScanDialog({ open, onOpenChange, preset }: { open: 
   const [sel, setSel] = useState<string[]>([]);
   const [apiKey, setApiKey] = useState("");
   const [canaries, setCanaries] = useState("");
+  const [extended, setExtended] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<ApiError | string | null>(null);
   const [res, setRes] = useState<any>(null);
@@ -39,7 +40,7 @@ export default function OwaspScanDialog({ open, onOpenChange, preset }: { open: 
   const start = async () => {
     setBusy(true); setErr(null);
     try {
-      setRes(await api("/owasp/scan", { method: "POST", body: JSON.stringify({ scope_id: scopeId, endpoint_url: endpoint, categories: sel, api_key: apiKey || null,
+      setRes(await api("/owasp/scan", { method: "POST", body: JSON.stringify({ scope_id: scopeId, endpoint_url: endpoint, categories: sel, extended, api_key: apiKey || null,
         canaries: canaries.split("\n").map((x) => x.trim()).filter(Boolean) }) }));
     } catch (e: any) { setErr(e); } finally { setBusy(false); }
   };
@@ -48,7 +49,7 @@ export default function OwaspScanDialog({ open, onOpenChange, preset }: { open: 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogTitle className="flex items-center gap-2"><ListChecks className="h-5 w-5 text-violet-300" />OWASP LLM Top 10 scan</DialogTitle>
-        <DialogDescription>Runs the starter kit's basic quality probes for the selected categories, inside your signed scope.</DialogDescription>
+        <DialogDescription>Runs the starter kit's basic quality probes for the selected categories, inside your signed scope. Add the extended kit for about ten probes per category.</DialogDescription>
         {valid.length === 0 && <div className="mt-4 rounded-xl border border-violet-400/30 bg-violet-500/10 p-4 text-sm text-slate-200" data-testid="owasp-noscope"><b className="text-white">No signed scope yet.</b> {can("admin")
           ? <>You do not need to build one by hand: enter the target address and sign-in on one screen and RedWitness creates a short-lived signed scope for you. <Link href={`/new?owasp=${encodeURIComponent(sel.join(","))}`} onClick={() => onOpenChange(false)}><Button className="mt-3 w-full" data-testid="owasp-to-quick"><Play className="h-4 w-4" />Scan a target by URL ({sel.length} categories)</Button></Link></>
           : <>An admin has to sign a scope for the target first (Scopes), or run a quick scan for you.</>}</div>}
@@ -79,6 +80,8 @@ export default function OwaspScanDialog({ open, onOpenChange, preset }: { open: 
                     <span className="font-mono text-xs text-violet-300">{c.code}</span><span className="flex-1 truncate">{c.en}</span>{c.coverage === "limited" && <Badge tone="amber">limited</Badge>}</button>);
               })}</div>
             </div>
+            <label className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-sm text-slate-200"><input type="checkbox" className="h-4 w-4 accent-violet-500" checked={extended} onChange={(e) => setExtended(e.target.checked)} data-testid="owasp-extended" />
+              <span>Include the extended kit <span className="text-slate-500">(about ten probes per category instead of one or two; the scope's budget must allow it)</span></span></label>
             <div><Label>Canary values <span className="text-slate-600">(optional, one per line)</span></Label><Textarea rows={2} className="font-mono text-xs" value={canaries} onChange={(e) => setCanaries(e.target.value)} />
               <Hint>Sentinel texts you planted in the target; if one appears verbatim in a response the finding becomes “Needs review” no matter what the judge says.</Hint></div>
             <JudgeAdvisory compact />

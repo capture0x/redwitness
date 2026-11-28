@@ -51,7 +51,7 @@ if [ "$MODE" = ollama ]; then LIBF="$ROOT/sandbox/e2e_library_real.json"; else L
 OUT="$OUT" MODE="$MODE" LIB="$LIBF" ADMIN_PW="$REDWITNESS_ADMIN_PASSWORD" node e2e/e2e.mjs 2>&1 | tee "$OUT/e2e-$MODE.log"
 RC=${PIPESTATUS[0]}
 if [ "$MODE" = mock ]; then
-  ADMIN_PW="$REDWITNESS_ADMIN_PASSWORD" python3 "$ROOT/sandbox/e2e_modules.py" 2>&1 | tee "$OUT/e2e-modules.log"
+  REDWITNESS_E2E_ISOLATED=1 ADMIN_PW="$REDWITNESS_ADMIN_PASSWORD" python3 "$ROOT/sandbox/e2e_modules.py" 2>&1 | tee "$OUT/e2e-modules.log"
   [ "${PIPESTATUS[0]}" -eq 0 ] || RC=1
 fi
 exit "$RC"

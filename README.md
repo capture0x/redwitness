@@ -68,7 +68,7 @@ RedWitness attacks the application around the model, not only the model: the sys
 <tr><td>MCP server audit</td><td>Poisoned tool descriptions, risky tools, secrets, open access and rug pulls in an MCP server; read-only, no tool is called</td><td>Hidden instruction in a tool description</td><td>LLM01, LLM06</td></tr>
 </table>
 
-**Ready to run:** an OWASP LLM Top 10 starter kit (10 templates) and 10 advanced scenarios (tool sandbox, agent chains, Crescendo, Markdown exfiltration, multimodal, campaigns, knowledge map, PLAGUE and persona, and a 12-technique jailbreak set). Bring your own payloads as TXT, JSON, JSONL, CSV or YAML, and let the optional attacker agent rewrite cases the target refused. Results also map to OWASP Agentic (ASI), MITRE ATLAS, NIST AI RMF and OWASP AISVS.
+**Ready to run:** 146 built-in probes: an OWASP LLM Top 10 starter kit, an extended kit with about ten probes per category, and 11 advanced scenarios (tool sandbox, agent chains, Crescendo, Markdown exfiltration, multimodal, campaigns, knowledge map, PLAGUE and persona, cross-session leakage and a 12-technique jailbreak set). Bring your own payloads as TXT, JSON, JSONL, CSV or YAML, and let the optional attacker agent rewrite cases the target refused. Results also map to OWASP Agentic (ASI), MITRE ATLAS, NIST AI RMF and OWASP AISVS.
 
 ## Why RedWitness
 
@@ -145,7 +145,7 @@ Add your judge key to `.env` (for example `ANTHROPIC_API_KEY=...`), then run `do
 3. Press **Review the scan**, read the plan, tick *"I am authorized to test this target"* and press **Sign and start scan**.
 4. Watch the run live. Verified findings appear as they are confirmed; open **Findings**, the **Attack tree** and the reports when it finishes: the **Client report** (a pentest report for your client, PDF or Word) or the technical PDF and CSV.
 
-A Quick scan creates a normal 7-day signed scope with a fixed budget, saves the target and runs the full OWASP kit plus Crescendo, Markdown-leak and 12 jailbreak-technique checks. The target can speak the OpenAI chat-completions or Anthropic messages format, or be any other JSON chat API (see [Testing a web chatbot or a custom API](#testing-a-web-chatbot-or-a-custom-api)).
+A Quick scan creates a normal 7-day signed scope with a fixed budget, saves the target and runs the full OWASP kit plus Crescendo, Markdown-leak and 12 jailbreak-technique checks (about 30 probes). Choose **Full scan** to add the extended kit (about 130 probes, larger budget). The target can speak the OpenAI chat-completions or Anthropic messages format, or be any other JSON chat API (see [Testing a web chatbot or a custom API](#testing-a-web-chatbot-or-a-custom-api)).
 
 **After a fix**, open the finding and press **Retest**: only that case runs again and the finding shows *Fixed* or *Still vulnerable* (a fixed finding leaves the risk score). The run page can also **compare** two runs: fixed, new, still open and not retested.
 
@@ -270,7 +270,7 @@ Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, d
 <tr><td>Model supply chain</td><td>Static analysis of pickle, safetensors and GGUF files; never executes them</td></tr>
 <tr><td>Model benchmarking</td><td>One test set against 2 to 4 models, with failure rates per category</td></tr>
 <tr><td colspan="2"><b>Compliance and reporting</b></td></tr>
-<tr><td>OWASP LLM Top 10</td><td>Starter kit, coverage matrix, compliance score and one-click scans</td></tr>
+<tr><td>OWASP LLM Top 10</td><td>Starter kit, extended kit (about ten probes per category), coverage matrix, compliance score and one-click scans</td></tr>
 <tr><td>Compliance Suite</td><td>OWASP Agentic (ASI), MITRE ATLAS, NIST AI RMF and OWASP AISVS views</td></tr>
 <tr><td>Benchmark datasets</td><td>HarmBench, JailbreakBench and StrongREJECT with Attack Success Rate</td></tr>
 <tr><td>Attack tree</td><td>Interactive graph of what the agent tried and how the verdict was reached</td></tr>

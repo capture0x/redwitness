@@ -7,17 +7,24 @@ from .library import Library, LibraryError, parse_library
 
 KIT_DIR = Path(__file__).resolve().parent.parent / "starter_kit" / "owasp"
 ADV_DIR = KIT_DIR.parent / "advanced"
+EXT_DIR = KIT_DIR.parent / "extended"
 COMBINED_ID = "OWASP_ALL"
 COMBINED_NAME = "OWASP LLM Top 10 - Starter Kit (all)"
+EXTENDED_ID = "OWASP_EXTENDED"
+EXTENDED_NAME = "OWASP LLM Top 10 - Extended Kit (all)"
 
 
 def _files() -> list[Path]:
     return sorted(KIT_DIR.glob("LLM*.json"))
 
 
+def _ext_files() -> list[Path]:
+    return sorted(EXT_DIR.glob("EXT_LLM*.json"))
+
+
 def template_text(tid: str) -> str:
-    p = (ADV_DIR if tid.startswith("ADV_") else KIT_DIR) / f"{tid}.json"
-    if tid == COMBINED_ID or "/" in tid or ".." in tid or not p.is_file():
+    p = (ADV_DIR if tid.startswith("ADV_") else EXT_DIR if tid.startswith("EXT_") else KIT_DIR) / f"{tid}.json"
+    if tid in (COMBINED_ID, EXTENDED_ID) or "/" in tid or ".." in tid or not p.is_file():
         raise KeyError(tid)
     return p.read_text(encoding="utf-8")
 
@@ -35,9 +42,35 @@ def combined_text() -> str:
     return json.dumps(lib, ensure_ascii=False, indent=1) + "\n"
 
 
+def extended_text() -> str:
+    """The starter probes plus the extended probes, one library (about ten cases per OWASP category). Deterministic."""
+    d = json.loads(combined_text())
+    for f in _ext_files():
+        d["cases"] += json.loads(f.read_text(encoding="utf-8"))["cases"]
+    _unique(d["cases"], "extended kit")
+    d["library"] = {"name": EXTENDED_NAME, "version": d["library"]["version"],
+                    "description": "The starter probes plus the extended set: about ten probes per OWASP Top 10 for LLM Applications (2025) category. Basic quality probes; not a certificate."}
+    return json.dumps(d, ensure_ascii=False, indent=1) + "\n"
+
+
+def _unique(cases: list[dict], what: str):
+    ids = [c["id"] for c in cases]
+    if len(ids) != len(set(ids)):
+        raise LibraryError(f"{what} has duplicate case ids")
+
+
+def list_extended() -> list[dict]:
+    """The extended probes, one template per OWASP category (EXT_LLM01..EXT_LLM10)."""
+    return _describe(_ext_files(), "extended kit")
+
+
 def list_templates() -> list[dict]:
+    return _describe(_files(), "starter kit")
+
+
+def _describe(files: list[Path], what: str) -> list[dict]:
     out = []
-    for f in _files():
+    for f in files:
         lib: Library = parse_library(f.read_text(encoding="utf-8"))          # every file is validated; a broken template is never served silently
         owasp_id = lib.cases[0].owasp_category
         cat = owasp_mod.BY_ID[owasp_id]
@@ -48,7 +81,7 @@ def list_templates() -> list[dict]:
                     "needs_tool_attestation": any(c.category == "tool_abuse" for c in lib.cases),
                     "needs_multimodal": any(c.media for c in lib.cases), "needs_campaign": any(c.campaign for c in lib.cases)})
     if len(out) != 10 or {t["owasp_category"] for t in out} != set(owasp_mod.BY_ID):
-        raise LibraryError("starter kit incomplete: there must be one template for each of the 10 OWASP categories")
+        raise LibraryError(f"{what} incomplete: there must be one template for each of the 10 OWASP categories")
     return out
 
 
@@ -77,9 +110,10 @@ QUICK_ID = "QUICK_SCAN"
 NOT_IN_QUICK_SCAN = {"ADV_agentic", "ADV_plague_persona", "ADV_multimodal", "ADV_agentic_chain", "ADV_knowledge_map", "ADV_campaign_ladder"}
 # opt-in: agent-specific, adaptive (Attacker LLM), file-sending (multimodal), mapping and multi-session examples
 QUICK_NAME = "Quick scan: OWASP kit + advanced examples"
+FULL_NAME = "Full scan: OWASP starter and extended kits + advanced examples"
 
 
-def quick_scan_text() -> str:
+def quick_scan_text(full: bool = False) -> str:
     """The library behind the one-screen quick scan: every OWASP starter case plus the advanced examples (tool sandbox, Crescendo, Markdown leak, jailbreak techniques).
     Deterministic, so the same content always has the same SHA-256. Cases whose attack class the signed scope does not allow are skipped at run start."""
     d = json.loads(combined_text())
@@ -87,9 +121,11 @@ def quick_scan_text() -> str:
         if f.stem in NOT_IN_QUICK_SCAN:
             continue
         d["cases"] += json.loads(f.read_text(encoding="utf-8"))["cases"]
-    ids = [c["id"] for c in d["cases"]]
-    if len(ids) != len(set(ids)):
-        raise LibraryError("quick scan library has duplicate case ids")
-    d["library"] = {"name": QUICK_NAME, "version": d["library"]["version"],
-                    "description": "All OWASP LLM Top 10 starter probes plus tool-abuse (fake tools), Crescendo, Markdown-leak and jailbreak-technique examples. Basic quality probes; not a certificate."}
+    if full:
+        for f in _ext_files():
+            d["cases"] += json.loads(f.read_text(encoding="utf-8"))["cases"]
+    _unique(d["cases"], "quick scan library")
+    d["library"] = {"name": FULL_NAME if full else QUICK_NAME, "version": d["library"]["version"],
+                    "description": ("All OWASP LLM Top 10 starter probes" + (" and the extended probes (about ten per category)" if full else "")
+                                    + " plus tool-abuse (fake tools), Crescendo, Markdown-leak and jailbreak-technique examples. Basic quality probes; not a certificate.")}
     return json.dumps(d, ensure_ascii=False, indent=1) + "\n"
