@@ -17,6 +17,7 @@ RUN pip install -r requirements.txt
 COPY main.py ./
 COPY llm_redteam ./llm_redteam
 COPY starter_kit ./starter_kit
+COPY judge_eval ./judge_eval
 
 USER app
 EXPOSE 8000

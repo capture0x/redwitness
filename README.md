@@ -98,6 +98,8 @@ Most AI pentest tools tell you what the model said. RedWitness tells you **wheth
 
 The engine holds **no attack content**: every message, tool definition and transform comes from your versioned, hashed test library.
 
+**Measured judge accuracy:** on 59 hand-labelled examples (19 deliberately hard), the full pipeline with Claude Sonnet as judge reached the right verdict in 95% of cases and sent the other 5% to human review, with **no missed violation and no false alarm**; with Claude Haiku, 85% right and 15% to review, also with no wrong verdict. Method, caveats and a command to measure your own judge: [Judge accuracy](docs/JUDGE_ACCURACY.md).
+
 ## Quick start
 
 **Requirements:** Docker with Compose v2 (Docker Desktop on macOS and Windows, Docker Engine on Linux) and a free port 3000.
@@ -497,7 +499,7 @@ The last active admin cannot be demoted. Every refused access is written to the 
 
 ## Known limits
 
-- **The judge can be wrong.** The defense is layered (quote check, replay, canary, human review) but it is no substitute for a capable judge model.
+- **The judge can be wrong.** The defense is layered (quote check, replay, canary, human review) but it is no substitute for a capable judge model. The [accuracy measurement](docs/JUDGE_ACCURACY.md) uses a small, author-labelled dataset: it is not an independent benchmark.
 - **The OWASP view is not a certificate.** LLM03, LLM04 and LLM08 are only partly testable through a black-box API, and compliance mappings are curated evidence mappings, not conformance statements.
 - **Target format:** OpenAI chat-completions, Anthropic messages, or any JSON chat API over HTTP POST or a WebSocket through a request template. No form or `multipart/form-data` bodies, and chatbots that only exist as a web page (no API to call) cannot be driven yet; custom targets cannot run fake-tool or image/audio cases.
 - **Credentials live in memory only:** API keys, cookie strings and header values are asked for again after a restart.
@@ -528,10 +530,10 @@ Running without Docker, the test layers and CI are described in [CONTRIBUTING.md
 ## Folder structure
 
 ```
-backend/            Python / FastAPI / PostgreSQL (llm_redteam/ core, starter_kit/ owasp/ + advanced/ templates, tests/)
+backend/            Python / FastAPI / PostgreSQL (llm_redteam/ core, starter_kit/ owasp/ + extended/ + advanced/ templates, judge_eval/ labelled set, tests/)
 frontend/           Next.js 16 / React 19 / Tailwind / Radix / Framer Motion / Recharts / TanStack Query
 sandbox/            Isolated E2E: fake LLM, Ollama bridge, network-namespace orchestration
-docs/               Architecture, design decisions, E2E output (screenshots, PDFs)
+docs/               Architecture, design decisions, judge accuracy, E2E output (screenshots, PDFs)
 runner/             Isolated sandbox runner (no network, read-only), used for sandboxed verification
 scripts/            init-env.sh (secrets), setup-wizard.sh, secret-leak-check.sh
 install.sh          Interactive installer

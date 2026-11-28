@@ -6,6 +6,7 @@ This guide explains each part of RedWitness in detail: what it checks, how a res
 
 - [OWASP LLM Top 10 compliance](#owasp-llm-top-10-compliance)
 - [Extended OWASP kit and Full scan](#extended-owasp-kit-and-full-scan)
+- [Judge accuracy measurement](JUDGE_ACCURACY.md)
 - [Compliance Suite (ASI, ATLAS, NIST AI RMF, AISVS, benchmarks)](#compliance-suite-asi-atlas-nist-ai-rmf-aisvs-benchmarks)
 - [AI Security Suite (multimodal, chains, knowledge map, campaigns)](#ai-security-suite-multimodal-chains-knowledge-map-campaigns)
 - [Payload libraries, attack families and multi-turn branching](#payload-libraries-attack-families-and-multi-turn-branching)
