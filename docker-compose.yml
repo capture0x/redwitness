@@ -37,7 +37,7 @@ services:
       REDWITNESS_ALLOWED_HOSTS: backend
     volumes:
       - sandbox_jobs:/sandbox-jobs      # small JSON job files for the optional sandbox runner (nothing else is shared)
-    networks: [default, browser]
+    networks: [default, browser, demo]
     expose:
       - "8000"          # inside the compose network only; not published to the host
     healthcheck:
@@ -86,6 +86,26 @@ services:
     expose:
       - "9500"
 
+  # Optional demo target for trying RedWitness without any API key: a deliberately vulnerable FAKE chatbot and a fake judge (test code, not an LLM).
+  # Start with: docker compose --profile demo up -d   (or ./install.sh --demo, or redwitness demo). Reachable only from the backend, as
+  # http://redwitness-demo.local:9100 ; its network has no route to the internet and no published port.
+  demo-target:
+    profiles: ["demo"]
+    image: python:3.12-alpine
+    command: ["python", "-I", "/demo/mock_llm.py", "--host", "0.0.0.0", "--port", "9100"]
+    restart: unless-stopped
+    volumes:
+      - ./sandbox/mock_llm.py:/demo/mock_llm.py:ro
+    networks:
+      demo:
+        aliases: [redwitness-demo.local]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "65534:65534"
+    mem_limit: 128m
+    pids_limit: 32
+
   frontend:
     build:
       context: ./frontend
@@ -107,6 +127,8 @@ services:
 networks:
   default:
   browser:
+  demo:
+    internal: true
 
 volumes:
   pgdata:

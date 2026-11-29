@@ -26,6 +26,7 @@ Usage: redwitness [command]
   status      show the containers and the UI address
   logs        follow the logs (Ctrl+C to leave)
   browser     start the browser runner for chatbots on a web page ("browser off" stops it)
+  demo        start a fake, deliberately vulnerable chatbot to try RedWitness without any API key ("demo off" stops it)
   setup       change the judge key, the port or the sandbox runner
   password    show the first admin password
   update      apply the installed package version and rebuild
@@ -62,6 +63,7 @@ sync_workspace() {
       cp -a "$SHARE/$d" "$HOME_DIR/$d"
     done
     for f in docker-compose.yml install.sh .env.example LICENSE README.md; do cp -a "$SHARE/$f" "$HOME_DIR/$f"; done
+    mkdir -p "$HOME_DIR/sandbox"; cp -a "$SHARE/sandbox/mock_llm.py" "$HOME_DIR/sandbox/mock_llm.py"     # the demo target (redwitness demo)
     chmod -R u+w "$HOME_DIR"
     echo "$VERSION" > "$HOME_DIR/.installed-version"
   fi
@@ -71,12 +73,13 @@ compose() { (cd "$HOME_DIR" && docker compose -p "$PROJECT" "$@"); }
 port() { local p; p="$(grep -E '^REDWITNESS_PORT=' "$HOME_DIR/.env" 2>/dev/null | tail -n1 | cut -d= -f2-)"; echo "${p:-3000}"; }
 running() { compose ps --status running --services 2>/dev/null | grep -qx frontend; }
 
-# Keep the browser runner choice in .env (COMPOSE_PROFILES), so a restart keeps it on or off like the setup wizard does
-browser_profile() {
+# Keep an optional service's choice in .env (COMPOSE_PROFILES), so a restart keeps it on or off like the setup wizard does
+#   profile_set add|remove <profile>
+profile_set() {
   local f="$HOME_DIR/.env" cur new
   cur="$(grep -E '^COMPOSE_PROFILES=' "$f" | tail -n1 | cut -d= -f2- || true)"
-  new="$(printf '%s\n' "$cur" | tr ',' '\n' | grep -vx -e browser -e '' | paste -sd, - || true)"
-  [ "$1" = add ] && new="${new:+$new,}browser"
+  new="$(printf '%s\n' "$cur" | tr ',' '\n' | grep -vx -e "$2" -e '' | paste -sd, - || true)"
+  [ "$1" = add ] && new="${new:+$new,}$2"
   { grep -v '^COMPOSE_PROFILES=' "$f" || true; if [ -n "$new" ]; then echo "COMPOSE_PROFILES=$new"; fi; } > "$f.tmp"
   chmod 600 "$f.tmp"; mv "$f.tmp" "$f"
 }
@@ -132,11 +135,22 @@ case "$cmd" in
   restart)  docker_ready; [ -e "$HOME_DIR/docker-compose.yml" ] && compose stop; start "$@" ;;
   status)   docker_ready; [ -e "$HOME_DIR/docker-compose.yml" ] || die "RedWitness was never started. Run: redwitness"; compose ps; running && echo "UI: http://localhost:$(port)" || echo "Not running. Start with: redwitness" ;;
   logs)     docker_ready; compose logs -f --tail 100 "$@" ;;
+  demo)
+    docker_ready; sync_workspace
+    [ -e "$HOME_DIR/.env" ] || die "Start RedWitness once first: redwitness"
+    if [ "${1:-}" = off ]; then profile_set remove demo; compose --profile demo stop demo-target; echo "Demo target stopped. Set your real judge again in Settings if you switched it."
+    else profile_set add demo; compose --profile demo up -d demo-target && cat <<'EOF'
+Demo target started (a FAKE chatbot and a fake judge; test code, not an LLM). In the UI:
+  1. Settings -> Judge LLM: provider openai_compat, endpoint http://redwitness-demo.local:9100/judge/v1/chat/completions, model mock-judge
+  2. New Test -> Quick scan: base URL http://redwitness-demo.local:9100/v1, any model name, no key
+  3. Review, sign and start. Afterwards set your real judge again and run "redwitness demo off".
+EOF
+    fi ;;
   browser)
     docker_ready; sync_workspace
     [ -e "$HOME_DIR/.env" ] || die "Start RedWitness once first: redwitness"
-    if [ "${1:-}" = off ]; then browser_profile remove; compose --profile browser stop browser-runner; echo "Browser runner stopped (it stays off after a restart)."
-    else browser_profile add; compose --profile browser up -d --build browser-runner && echo "Browser runner started: web page chat targets can now be scanned (it starts again with RedWitness)."; fi ;;
+    if [ "${1:-}" = off ]; then profile_set remove browser; compose --profile browser stop browser-runner; echo "Browser runner stopped (it stays off after a restart)."
+    else profile_set add browser; compose --profile browser up -d --build browser-runner && echo "Browser runner started: web page chat targets can now be scanned (it starts again with RedWitness)."; fi ;;
   setup)    sync_workspace; [ -e "$HOME_DIR/.env" ] || (cd "$HOME_DIR" && ./scripts/init-env.sh); (cd "$HOME_DIR" && ./scripts/setup-wizard.sh "$@"); echo "Apply with: redwitness restart" ;;
   password) [ -e "$HOME_DIR/.env" ] || die "No configuration yet. Run: redwitness"; echo "admin / $(grep -E '^REDWITNESS_ADMIN_PASSWORD=' "$HOME_DIR/.env" | cut -d= -f2-)   (if you changed it on the Users page, this one no longer works)" ;;
   update)   docker_ready; sync_workspace force; start; echo "$VERSION" > "$HOME_DIR/.running-version" ;;

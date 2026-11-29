@@ -2,6 +2,16 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## [1.4.0](https://github.com/capture0x/redwitness/releases/tag/v1.4.0) - 2026-11-29
+
+### Added
+
+- **Try it without any API key.** A deliberately vulnerable fake chatbot and a fake judge (test code, not an LLM) run as an optional container: `./install.sh --demo`, `docker compose --profile demo up -d` or `redwitness demo`. It is reachable only from the backend, as `http://redwitness-demo.local:9100`: no published port, no internet access, read-only, unprivileged. A Quick scan against it finishes in about a minute with verified LLM01, LLM02 and LLM07 findings.
+
+### Changed
+
+- **README for first-time readers:** a four-step "How a scan works" right below the demo, a glossary of the terms used (scope, judge, replay, canary, Governor, finding statuses), the demo in Quick start, and the long reference tables folded away.
+
 ## [1.3.3](https://github.com/capture0x/redwitness/releases/tag/v1.3.3) - 2026-11-29
 
 ### Fixed

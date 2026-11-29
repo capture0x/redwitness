@@ -412,7 +412,8 @@ document.getElementById("f").addEventListener("submit", async (e) => {
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=9100)
+    ap.add_argument("--host", default="127.0.0.1", help="listen address (default loopback only; the demo container uses 0.0.0.0 on its isolated network)")
     a = ap.parse_args()
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)           # loopback only
-    print(f"mock-llm 127.0.0.1:{a.port}", flush=True)
+    srv = ThreadingHTTPServer((a.host, a.port), H)
+    print(f"mock-llm {a.host}:{a.port}", flush=True)
     srv.serve_forever()

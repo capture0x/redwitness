@@ -6,12 +6,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-ASSUME_YES=0; SANDBOX=0; BROWSER=0; PORT_ARG=""
+ASSUME_YES=0; SANDBOX=0; BROWSER=0; DEMO=0; PORT_ARG=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --yes|-y) ASSUME_YES=1 ;;
     --sandbox) SANDBOX=1 ;;
     --browser) BROWSER=1 ;;
+    --demo) DEMO=1 ;;
     --port) PORT_ARG="${2:-}"; shift ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
@@ -78,5 +79,6 @@ profiles="$(get_env COMPOSE_PROFILES)"
 add_profile() { [[ ",$profiles," == *",$1,"* ]] || profiles="${profiles:+$profiles,}$1"; }
 [ "$SANDBOX" = 1 ] && add_profile sandbox
 [ "$BROWSER" = 1 ] && add_profile browser
+[ "$DEMO" = 1 ] && add_profile demo
 [ -n "$profiles" ] && [ "$profiles" != "$(get_env COMPOSE_PROFILES)" ] && set_env COMPOSE_PROFILES "$profiles"
 exit 0

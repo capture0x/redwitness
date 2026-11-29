@@ -12,7 +12,7 @@ SHARE="$ROOT/usr/share/redwitness"
 mkdir -p "$SHARE" "$ROOT/usr/bin" "$ROOT/usr/share/applications" "$ROOT/DEBIAN" "$ROOT/usr/share/doc/redwitness"
 
 # application files: only what git tracks, without tests, docs and development tooling
-git ls-files -z -- backend frontend runner browser-runner scripts docker-compose.yml install.sh .env.example LICENSE README.md \
+git ls-files -z -- backend frontend runner browser-runner scripts sandbox/mock_llm.py docker-compose.yml install.sh .env.example LICENSE README.md \
   ':!backend/tests' ':!frontend/e2e' | tar --null -T - -cf - | tar -xf - -C "$SHARE"
 echo "$VERSION" > "$SHARE/VERSION"
 

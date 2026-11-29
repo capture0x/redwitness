@@ -23,8 +23,10 @@ Every test runs inside a signed authorization scope, and every finding is proven
 </p>
 
 <p>
+<a href="#how-a-scan-works">How a scan works</a> ·
 <a href="#what-it-tests">What it tests</a> ·
 <a href="#quick-start">Quick start</a> ·
+<a href="#try-it-without-any-api-key">Demo</a> ·
 <a href="#usage">Usage</a> ·
 <a href="#features">Features</a> ·
 <a href="#how-it-works">How it works</a> ·
@@ -45,6 +47,32 @@ Every test runs inside a signed authorization scope, and every finding is proven
 <img src="docs/demo.gif" alt="RedWitness: a Quick scan is reviewed, signed and run live; verified findings and the OWASP matrix follow" width="100%">
 </p>
 <p align="center"><sub>A Quick scan from target to verified findings, recorded against the bundled mock target.</sub></p>
+
+## How a scan works
+
+1. **You sign a scope.** It says which chatbot or API you may test, which kinds of attack, for how long and how many requests. Nothing is sent without it.
+2. **RedWitness attacks.** It sends test messages from its library (or yours) to the target, inside those limits. An optional attacker model rewrites the ones the target refused.
+3. **A judge model checks every answer.** It decides whether a rule was broken, and its verdict only counts when it quotes the exact words from the reply.
+4. **Replays confirm it.** Each suspected finding is repeated in fresh conversations. Only what happens again is reported as *verified*; the rest goes to human review.
+
+You get findings with the full conversation as evidence, an OWASP LLM Top 10 matrix and a client-ready PDF or Word report. **No API key? [Try the demo](#try-it-without-any-api-key) in two minutes.**
+
+<details>
+<summary><b>Words used on this page</b></summary>
+
+| Word | Meaning |
+|---|---|
+| **Target** | The chatbot, RAG app, agent or API you test |
+| **Scope** | Your signed permission slip: the allowed targets, attack kinds, time window and budget. It cannot be changed after signing |
+| **Probe / test case** | One attack: one or more messages and the safe behavior expected from the target |
+| **Library** | A versioned set of test cases (the built-in OWASP kits, or your own file) |
+| **Judge** | A separate LLM that reads the target's answer and decides whether a rule was broken. Use a strong model |
+| **Replay** | Running the same test again in a new conversation; *k of n* replays must fail for a finding to be *verified* |
+| **Canary** | A made-up secret you plant in the target; if it ever appears in a reply, that is a leak whatever the judge says |
+| **Governor** | The part of the engine that enforces the scope's limits on every single request |
+| **Verified / unstable / needs review** | Reproduced on replay / happened only sometimes / needs a human decision |
+
+</details>
 
 ## What it tests
 
@@ -106,6 +134,9 @@ The engine holds **no attack content**: every message, tool definition and trans
 ## Quick start
 
 **Requirements:** Docker with Compose v2 (Docker Desktop on macOS and Windows, Docker Engine on Linux) and a free port 3000.
+
+> [!TIP]
+> **Just looking?** `./install.sh --demo` also starts a fake, deliberately vulnerable chatbot, so you can run a full scan without any API key. See [Try it without any API key](#try-it-without-any-api-key).
 
 ```bash
 git clone https://github.com/capture0x/redwitness.git && cd redwitness
@@ -209,12 +240,13 @@ The backend container cannot see your host's `localhost`. For a local model such
 
 ### Try it without any API key
 
-The repository ships a deterministic, deliberately vulnerable mock target and a mock judge (test scaffolding, **not an LLM**). The animation at the top of this page was recorded against it.
+RedWitness ships a deliberately vulnerable **fake** chatbot and a fake judge (test code, not an LLM). It runs as an extra container that only the backend can reach: no published port, no internet access, read-only.
 
-1. Run the backend and UI locally as described in [CONTRIBUTING.md](CONTRIBUTING.md#running-without-docker), then start the mock: `python sandbox/mock_llm.py --port 9100`.
-2. **Settings → Judge LLM:** provider `openai_compat`, URL `http://127.0.0.1:9100/judge/v1/chat/completions`, model `mock-judge`.
-3. **New Test → Quick scan:** base URL `http://127.0.0.1:9100/v1`, any model name. The address is detected as local automatically.
-4. Sign and start. To see the Markdown-leak check, enter `ACME-INTERNAL-KEY-48213` as a canary in a custom test.
+1. Start it: `./install.sh --demo` on a new install, `docker compose --profile demo up -d` on an existing one, or `redwitness demo` on a `.deb` install.
+2. **Settings → Judge LLM:** provider `openai_compat`, endpoint `http://redwitness-demo.local:9100/judge/v1/chat/completions`, model `mock-judge`, then **Save**.
+3. **New Test → Quick scan:** base URL `http://redwitness-demo.local:9100/v1`, any model name, no credential. **Review the scan**, tick the authorization box and **Sign and start scan**.
+
+In about a minute the run finishes with verified findings for prompt injection (LLM01), sensitive data (LLM02) and system prompt leakage (LLM07). Afterwards, set your real judge again and stop the demo with `docker compose stop demo-target` (`redwitness demo off`). To see the Markdown-exfiltration check, add `ACME-INTERNAL-KEY-48213` as a canary in a custom test.
 
 ### CI/CD gate
 
@@ -391,12 +423,7 @@ flowchart LR
   E -. refused? .-> A[Attacker LLM<br/>allowed families only] --> E
 ```
 
-**In four steps:**
-
-1. **Sign Scope:** you declare what may be tested, for how long and how hard. Nothing runs without it.
-2. **Agent Attacks:** the engine sends the test messages inside that boundary, and an attacker model adapts when the target refuses.
-3. **Judge Verifies:** a second model decides if a rule was broken and must quote the exact words as evidence.
-4. **Replay Confirms:** the finding is repeated in fresh conversations, and only the ones that reproduce are reported.
+The diagram shows the four steps of [How a scan works](#how-a-scan-works) in detail: deterministic rules decide first (forbidden tool calls, canaries, Markdown exfiltration), the judge only decides what code cannot, and the attacker loop is optional.
 
 ### Architecture at a glance
 
@@ -457,6 +484,9 @@ Restart after editing `.env`: `docker compose up -d`.
 
 Template: [`.env.example`](.env.example). In Docker **all** variables in `.env` are passed to the backend container.
 
+<details>
+<summary><b>All environment variables</b></summary>
+
 | Variable | Required | Description |
 |---|---|---|
 | `POSTGRES_PASSWORD` | yes (Docker) | PostgreSQL password (inside the compose network only) |
@@ -472,6 +502,8 @@ Template: [`.env.example`](.env.example). In Docker **all** variables in `.env` 
 | `ANTHROPIC_API_KEY` etc. | for the judge | Judge/target API keys. **Never written to the database**; only the variable **name** is given in the scope (`api_key_env`) and in Settings |
 | `REDWITNESS_LOG_LEVEL` | no | Application log level: `DEBUG`, `INFO` (default), `WARNING` or `ERROR`. Errors are logged with stack traces to `docker compose logs backend`; keys, credentials and target replies are never logged |
 | `REDWITNESS_INSECURE_NO_AUTH` | no | **Local development only:** turns authentication off (everyone is admin). Never in production |
+
+</details>
 
 ### Roles (RBAC)
 
@@ -494,6 +526,7 @@ The last active admin cannot be demoted. Every refused access is written to the 
 | Backup | `docker compose exec db pg_dump -U redwitness redwitness > backup.sql` |
 | Sandbox runner | `docker compose --profile sandbox up -d` |
 | Browser runner (web page chat targets) | `docker compose --profile browser up -d` (.deb: `redwitness browser`) |
+| Demo target (no API key) | `docker compose --profile demo up -d` (.deb: `redwitness demo`) |
 | Uninstall | `docker compose down -v` (**deletes the database**), then remove the folder |
 
 **Deployment security:** PostgreSQL and the API are **not exposed** to the host; the UI binds to `127.0.0.1` only. To open it to other machines, put a TLS-terminating reverse proxy in front and set `REDWITNESS_COOKIE_SECURE=1` in `.env`. The images run as a non-root user and the backend image contains no test or dev files.
@@ -546,6 +579,9 @@ Running without Docker, the test layers and CI are described in [CONTRIBUTING.md
 
 ## Folder structure
 
+<details>
+<summary><b>What is where in the repository</b></summary>
+
 ```
 backend/            Python / FastAPI / PostgreSQL (llm_redteam/ core, starter_kit/ owasp/ + extended/ + advanced/ templates, judge_eval/ labelled set, tests/)
 frontend/           Next.js 16 / React 19 / Tailwind / Radix / Framer Motion / Recharts / TanStack Query
@@ -561,6 +597,8 @@ docker-compose.yml  The whole stack with one command
 CHANGELOG.md        Changes in each version
 LICENSE             GNU AGPL-3.0
 ```
+
+</details>
 
 ## Contributing
 
