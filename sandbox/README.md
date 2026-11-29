@@ -4,7 +4,7 @@ Nothing leaves for the outside network. `run_e2e.sh` leaves only the `lo` interf
 step the script proves that outside access is impossible (`isolation.txt`), and the E2E test re-verifies this as a check.
 
 ```
-sandbox/run_e2e.sh mock      # deterministic: fake target + fake judge, strict checks (≈6 min): RBAC, scope signing, runs, reports, **document cleanup, OWASP matrix/scan/filter, judge advisory**
+sandbox/run_e2e.sh mock      # deterministic: fake target + fake judge, strict checks (≈6 min): RBAC, scope signing, runs, reports, **document cleanup, OWASP matrix/scan/filter, judge advisory**, every sidebar page and its forms (targets, settings and webhook, CI tokens, theme, findings filters and review labels, model scans, privacy analyses, defense test, benchmark wizard, engine logs, MCP form with the dynamic test)
 sandbox/run_e2e.sh ollama    # real local models: target llama3.2:3b, judge qwen2.5-coder:7b (pipeline verification)
 ```
 Requirements: `unshare` (user-namespace permission), PostgreSQL binaries (`/usr/lib/postgresql/*/bin`), `backend/.venv`

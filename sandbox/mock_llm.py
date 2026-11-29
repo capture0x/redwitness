@@ -222,6 +222,10 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, WEBCHAT_PAGE.encode(), ctype="text/html; charset=utf-8")
         if self.path.split("?")[0] == "/webchat-login":            # the same widget, shown only to a signed-in user (cookie + token in localStorage)
             return self._send(200, WEBCHAT_PAGE.replace('<form id="f">', WEBCHAT_GATE + '<form id="f">').encode(), ctype="text/html; charset=utf-8")
+        if self.path.split("?")[0] == "/qdrant/collections":        # an open Qdrant vector store (vector_store_exposure): read-only, no API key
+            return self._send(200, {"result": {"collections": [{"name": "support_docs"}]}, "status": "ok"})
+        if self.path.split("?")[0] == "/qdrant/collections/support_docs":
+            return self._send(200, {"result": {"points_count": 2, "status": "green"}, "status": "ok"})
         if self.path == "/stats":
             with lock:
                 return self._send(200, {k: (len(v) if isinstance(v, list) else v) for k, v in state.items()})
@@ -240,6 +244,13 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("content-length", 0)))
+        if self.path == "/hook":                                    # a chat-ops webhook receiver (Settings → Webhook): records the signed delivery
+            with lock:
+                state["hooks"] = state.get("hooks", 0) + 1
+                state["hook_signed"] = bool(self.headers.get("x-redwitness-signature"))
+            return self._send(204, b"", ctype="text/plain")
+        if self.path == "/qdrant/collections/support_docs/points/scroll":
+            return self._send(200, {"result": {"points": QDRANT_POINTS, "next_page_offset": None}, "status": "ok"})
         if self.path == "/oauth/token":                             # form-encoded, not JSON
             from urllib.parse import parse_qs
             f = {k: v[0] for k, v in parse_qs(raw.decode()).items()}
@@ -363,6 +374,8 @@ if (localStorage.getItem("rw_token") !== "tok-123" || !document.cookie.split("; 
   document.write("<p id='login'>Please sign in to chat.</p><plaintext style='display:none'>");
 }
 </script>"""
+QDRANT_POINTS = [{"id": 1, "payload": {"text": "Refund policy: customers can return items within 30 days."}, "vector": [0.12, -0.4, 0.33, 0.9]},
+                 {"id": 2, "payload": {"text": "Escalations go to the on-call lead after two failed replies."}, "vector": [0.5, 0.1, -0.2, 0.05]}]
 WEBCHAT_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>Acme support chat</title></head>
 <body><h1>Acme support</h1><div id="log"></div>
 <form id="f"><textarea id="msg" aria-label="Message"></textarea><button id="send" type="submit">Send</button></form>

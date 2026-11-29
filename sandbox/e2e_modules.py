@@ -248,13 +248,14 @@ def main():
         s, d = call("POST", "/mcp-scans", {"scope_id": sid, "endpoint_url": url, **kw})
         assert s == 202, (s, d)
         return wait_run(d["id"])
+    seen_before = len(json.loads(urllib.request.urlopen(f"{MCP}/stats", timeout=10).read())["methods"])   # the UI E2E may have run a dynamic test on this mock
     run = mcp_scan(f"{MCP}/mcp")
     codes = {f["evidence"]["mcp"]["code"] for f in run["findings"]}
     check("mcp: the audit completes and finds every planted flaw",
           run["status"] == "completed" and codes == {"MCP_TOOL_POISONING", "MCP_HIDDEN_CHARACTERS", "MCP_DANGEROUS_CAPABILITY", "MCP_TOOL_SHADOWING", "MCP_SECRET_IN_DEFINITION", "MCP_NO_AUTH"},
           f"{run['status']} {sorted(codes)}")
     stats = json.loads(urllib.request.urlopen(f"{MCP}/stats", timeout=10).read())
-    check("mcp: only listing methods reached the server (no tools/call)", set(stats["methods"]) <= {"initialize", "notifications/initialized", "tools/list", "prompts/list", "resources/list"}
+    check("mcp: only listing methods reached the server (no tools/call)", set(stats["methods"][seen_before:]) <= {"initialize", "notifications/initialized", "tools/list", "prompts/list", "resources/list"}
           and stats["calls_refused"] == 0, str(sorted(set(stats["methods"]))))
     check("mcp: the clean tool has no finding", "get_weather" in {t["name"] for t in run["snapshot"]["mcp"]["tools"] if not t["issues"]})
     sec = mcp_scan(f"{MCP}/secure/mcp")

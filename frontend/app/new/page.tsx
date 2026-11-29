@@ -63,7 +63,7 @@ export default function NewTest() {
   const llmEps = (scope?.endpoints || []).filter((e: any) => !VEC.includes(e.provider));
   const label = (id: string) => meta?.attack_classes?.find((c: any) => c.id === id)?.label || id;
 
-  useEffect(() => { if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("compare") === "1") set("compare", true); }, []); // eslint-disable-line
+  useEffect(() => { if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("compare") === "1") { setMode("custom"); set("compare", true); } }, []); // eslint-disable-line
   useEffect(() => { if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("aisvs")) { setMode("custom"); setF((p: any) => ({ ...p, fwKind: "aisvs", fwIds: ["*"] })); } }, []); // eslint-disable-line
   useEffect(() => { if (!f.scopeId && valid[0]) set("scopeId", valid[0].id); }, [valid.length]); // eslint-disable-line
   useEffect(() => { if (scope) setF((p: any) => ({ ...p, endpoint: scope.endpoints.find((e: any) => !VEC.includes(e.provider))?.url || "", targets: [], keys: {}, cats: scope.attack_classes.filter((c: string) => !ANALYSIS.includes(c)) })); }, [f.scopeId]); // eslint-disable-line
