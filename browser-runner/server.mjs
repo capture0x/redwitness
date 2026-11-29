@@ -188,5 +188,9 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: false, kind: "network", message: String(e.message || e).split("\n")[0].slice(0, 200) });
   }
 });
+// The backend drops idle connections after 2 s; the server keeps them 65 s, so it is never the server that closes a connection the client is reusing
+// (with both at 5 s a request can land on a closing socket and fail with ECONNRESET, and a turn is never retyped).
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
 server.listen(PORT, "0.0.0.0", () => console.log(`browser runner listening on ${PORT}`));
 for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, async () => { for (const id of [...sessions.keys()]) await closeSession(id); if (browser) await browser.close().catch(() => {}); process.exit(0); });

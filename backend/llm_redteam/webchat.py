@@ -53,7 +53,8 @@ class WebChatSessions:
         self.input, self.reply, self.send = input_selector, reply_selector, send_selector
         self._resolver = resolver
         self._runner = (runner_url or RUNNER_URL).rstrip("/")
-        self._http = http or httpx.AsyncClient(timeout=timeout + 30, follow_redirects=False, trust_env=False)
+        self._http = http or httpx.AsyncClient(timeout=timeout + 30, follow_redirects=False, trust_env=False,
+                                                   limits=httpx.Limits(keepalive_expiry=2.0))   # below the runner's 65 s: never reuse a closing connection
         self._own = http is None
         self._open: set[str] = set()
 

@@ -125,6 +125,8 @@ def test_anthropic_refusal_and_openai_content_filter_map_to_the_marker(monkeypat
     assert asyncio.run(j.complete("s", "u", 10)) == (REFUSED, 10)
 
     class Resp:
+        status_code = 200
+
         def raise_for_status(self):
             pass
 

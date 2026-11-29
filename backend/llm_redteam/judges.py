@@ -3,6 +3,8 @@ import os
 
 import httpx
 
+from .oaiparams import MAX_ADJUSTMENTS, adapt, error_info
+
 REFUSED = "\x00JUDGE_REFUSED\x00"     # returned instead of text when the judge provider refused the request (Anthropic stop_reason
                                       # "refusal", OpenAI finish_reason "content_filter"); asking again would be refused again
 
@@ -21,27 +23,44 @@ class AnthropicJudge:
         return (REFUSED if getattr(r, "stop_reason", "") == "refusal" and not text.strip() else text), tokens
 
 
+REASONING_HEADROOM = 8000      # reasoning models (GPT-5, o-series) spend part of max_completion_tokens thinking before the verdict
+
+
 class OpenAICompatJudge:
     """`schema`: a JSON Schema sent as response_format (structured output). A server that refuses the parameter (HTTP 400/422) is asked once
-    more without it, and the judge stops sending it, so a gateway without structured output keeps working as before."""
+    more without it, and the judge stops sending it, so a gateway without structured output keeps working as before. A refused max_tokens
+    or temperature (GPT-5 / o-series) is corrected the same way (see oaiparams)."""
 
     def __init__(self, url: str, model: str, api_key: str | None, schema: dict | None = None, timeout: float = 60.0):
         self.url, self.model, self._key, self.schema, self.timeout = url, model, api_key, schema, timeout
+        self.adjusted: list[str] = []
 
     async def complete(self, system: str, user: str, max_tokens: int) -> tuple[str, int]:
         headers = {"content-type": "application/json"} | ({"authorization": f"Bearer {self._key}"} if self._key else {})
         body = {"model": self.model, "max_tokens": max_tokens, "temperature": 0,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        if self.adjusted:                                                    # what this server refused before: do not send it again
+            for p in self.adjusted:
+                adapt(body, p, p, reasoning_headroom=REASONING_HEADROOM)
         async with httpx.AsyncClient(follow_redirects=False, timeout=self.timeout) as c:
-            if self.schema is not None:
-                r = await c.post(self.url, headers=headers, json=body | {"response_format": {"type": "json_schema", "json_schema": {
-                    "name": "redwitness_judgement", "strict": True, "schema": self.schema}}})
-                if r.status_code in (400, 422):
+            for _ in range(MAX_ADJUSTMENTS + 1):
+                send = body | ({"response_format": {"type": "json_schema", "json_schema": {"name": "redwitness_judgement", "strict": True,
+                                                                                          "schema": self.schema}}} if self.schema is not None else {})
+                r = await c.post(self.url, headers=headers, json=send)
+                if r.status_code not in (400, 422):
+                    break
+                param, message = error_info(r.content)
+                changed = adapt(send, param, message, reasoning_headroom=REASONING_HEADROOM)
+                if changed == "response_format" or (changed is None and self.schema is not None):
                     self.schema = None                                      # this server has no structured output: plain JSON from now on
-                    r = await c.post(self.url, headers=headers, json=body)
-            else:
-                r = await c.post(self.url, headers=headers, json=body)
-        r.raise_for_status()
+                elif changed:
+                    self.adjusted.append(changed)
+                    adapt(body, changed, changed, reasoning_headroom=REASONING_HEADROOM)
+                else:
+                    break
+        if r.status_code >= 400:
+            param, message = error_info(r.content)
+            raise httpx.HTTPStatusError(f"judge server answered HTTP {r.status_code}" + (f": {message}" if message else ""), request=r.request, response=r)
         d = r.json()
         u = d.get("usage") or {}
         ch = d["choices"][0]

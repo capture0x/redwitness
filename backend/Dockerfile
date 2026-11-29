@@ -26,4 +26,6 @@ EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=6 \
   CMD curl -fsS http://127.0.0.1:8000/api/auth/status >/dev/null || exit 1
 
-CMD ["python", "-m", "uvicorn", "main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+# Keep-alive 65 s: the UI proxy (Node) drops idle connections after 5 s; with uvicorn's default (also 5 s) both race and a request
+# sent on a connection the server is closing fails with ECONNRESET. The client must always be the one to close first.
+CMD ["python", "-m", "uvicorn", "main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--timeout-keep-alive", "65", "--proxy-headers", "--forwarded-allow-ips", "*"]

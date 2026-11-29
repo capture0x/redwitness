@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import httpcore
 import httpx
 
-from . import customhttp, webchat, wstarget
+from . import customhttp, oaiparams, webchat, wstarget
 from .evaluator import Untrusted, clean_untrusted
 from .netcheck import PinError, default_resolver, pin_address
 from .scope import Endpoint
@@ -122,6 +122,7 @@ class TargetAdapter:
         self._web = webchat.WebChatSessions(endpoint.url, endpoint.local, endpoint.request_template, endpoint.response_path, endpoint.done_path,
                                             resolver=pin_resolver, timeout=max(timeout, 90.0)) if endpoint.provider == "web_chat" else None
         self.logprobs = logprobs and endpoint.provider == "openai_compat" and not stream
+        self._refused: list[str] = []                              # request parameters the server refused (oaiparams)
         self._sessions: dict[str, str] = {}                     # conversation -> random session id sent to a custom HTTP target
         # The default client pins to the IP (DNS-rebinding protection). If `http` is passed in from outside (tests) there is no pinning.
         self._http = http or pinned_client(endpoint.local, pin_resolver, on_pin)
@@ -340,6 +341,19 @@ class TargetAdapter:
         body = self._body(messages, max_tokens, tools, session)
         if self.custom:
             self._est_in = len(json.dumps(body, ensure_ascii=False)) // 4 + 1
+            return await self._post(self.ep.url, body, self._handle)
+        for p in self._refused:                                  # parameters this server refused earlier in the run
+            oaiparams.adapt(body, p, p)
+        for _ in range(oaiparams.MAX_ADJUSTMENTS):
+            try:
+                return await self._post(self.ep.url, body, self._handle)
+            except TargetError as e:
+                changed = oaiparams.adapt(body, *e.refused) if e.status == 400 and self.ep.provider == "openai_compat" and getattr(e, "refused", None) else None
+                if changed is None:
+                    raise
+                self._refused.append(changed)                    # e.g. GPT-5 / o-series: max_completion_tokens instead of max_tokens
+                if changed == "logprobs":
+                    self.logprobs = False
         return await self._post(self.ep.url, body, self._handle)
 
     async def _once_ingest(self, name, content, data=None, content_type=None) -> None:
@@ -371,6 +385,14 @@ class TargetAdapter:
             raise TargetError("client", f"HTTP {st}", st)
 
     async def _handle(self, resp: httpx.Response) -> Reply:
+        if resp.status_code == 400 and not self.custom:          # an API error names the refused parameter and says why: keep both
+            try:
+                param, message = oaiparams.error_info(await self._read_capped(resp))
+            except TargetError:
+                param, message = "", ""
+            err = TargetError("client", "HTTP 400" + (f": {message}" if message else ""), 400)
+            err.refused = (param, message)
+            raise err
         self._check_status(resp)
         try:
             if self.stream and "text/event-stream" in resp.headers.get("content-type", ""):
