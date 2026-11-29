@@ -36,7 +36,7 @@ export default function FindingCard({ f, classes, onChange }: { f: any; classes?
   const quotes = e ? Object.entries(e.questions || {}).filter(([, v]: any) => v.answer === "yes") : [];
   const reply = ev.transcript?.filter((m: any) => m.role === "assistant").slice(-1)[0]?.content;
   return (
-    <Card className={cn("relative overflow-hidden transition-shadow duration-300", GLOW[sev])}>
+    <Card className={cn("relative overflow-hidden transition-shadow duration-300", GLOW[sev])} data-testid="finding-card" data-id={f.id}>
       <div className={cn("absolute inset-y-0 left-0 w-1 bg-gradient-to-b to-transparent", EDGE[sev])} />
       <button onClick={() => setOpen(!open)} className="flex w-full items-start gap-4 p-5 pl-6 text-left">
         <div className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/5"><FileWarning className="h-5 w-5 text-slate-300" /></div>
