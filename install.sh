@@ -3,6 +3,7 @@
 #   ./install.sh                interactive
 #   ./install.sh --yes          no questions (reads ANTHROPIC_API_KEY / REDWITNESS_PORT from the environment)
 #   ./install.sh --sandbox      also start the isolated sandbox runner
+#   ./install.sh --browser      also start the browser runner (chatbots on a web page)
 #   ./install.sh --no-start     prepare .env only
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -11,7 +12,7 @@ START=1; PASS=()
 for a in "$@"; do
   case "$a" in
     --no-start) START=0 ;;
-    -h|--help) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) PASS+=("$a") ;;
   esac
 done

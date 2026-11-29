@@ -2,7 +2,12 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
-## Unreleased
+## [1.3.3](https://github.com/capture0x/redwitness/releases/tag/v1.3.3) - 2026-11-29
+
+### Fixed
+
+- **The installer now offers the browser runner.** The README listed it as the fourth setup question, but the installer only asked three. `./install.sh` now asks for it, and `--browser` turns it on without asking (like `--sandbox`). The choices are added to `COMPOSE_PROFILES` in `.env` without removing one you set before.
+- **`redwitness browser` and `redwitness browser off` now last.** On a `.deb` install the choice is kept in `.env`, so the browser runner stays on (or off) after a restart, consistent with the setup wizard.
 
 ### Tested
 

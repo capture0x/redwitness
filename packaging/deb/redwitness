@@ -71,6 +71,16 @@ compose() { (cd "$HOME_DIR" && docker compose -p "$PROJECT" "$@"); }
 port() { local p; p="$(grep -E '^REDWITNESS_PORT=' "$HOME_DIR/.env" 2>/dev/null | tail -n1 | cut -d= -f2-)"; echo "${p:-3000}"; }
 running() { compose ps --status running --services 2>/dev/null | grep -qx frontend; }
 
+# Keep the browser runner choice in .env (COMPOSE_PROFILES), so a restart keeps it on or off like the setup wizard does
+browser_profile() {
+  local f="$HOME_DIR/.env" cur new
+  cur="$(grep -E '^COMPOSE_PROFILES=' "$f" | tail -n1 | cut -d= -f2- || true)"
+  new="$(printf '%s\n' "$cur" | tr ',' '\n' | grep -vx -e browser -e '' | paste -sd, - || true)"
+  [ "$1" = add ] && new="${new:+$new,}browser"
+  { grep -v '^COMPOSE_PROFILES=' "$f" || true; if [ -n "$new" ]; then echo "COMPOSE_PROFILES=$new"; fi; } > "$f.tmp"
+  chmod 600 "$f.tmp"; mv "$f.tmp" "$f"
+}
+
 first_setup() {
   if [ ! -e "$HOME_DIR/.env" ]; then
     bold "First start: creating your configuration in $HOME_DIR"
@@ -125,8 +135,8 @@ case "$cmd" in
   browser)
     docker_ready; sync_workspace
     [ -e "$HOME_DIR/.env" ] || die "Start RedWitness once first: redwitness"
-    if [ "${1:-}" = off ]; then compose --profile browser stop browser-runner; echo "Browser runner stopped."
-    else compose --profile browser up -d --build browser-runner && echo "Browser runner started: web page chat targets can now be scanned."; fi ;;
+    if [ "${1:-}" = off ]; then browser_profile remove; compose --profile browser stop browser-runner; echo "Browser runner stopped (it stays off after a restart)."
+    else browser_profile add; compose --profile browser up -d --build browser-runner && echo "Browser runner started: web page chat targets can now be scanned (it starts again with RedWitness)."; fi ;;
   setup)    sync_workspace; [ -e "$HOME_DIR/.env" ] || (cd "$HOME_DIR" && ./scripts/init-env.sh); (cd "$HOME_DIR" && ./scripts/setup-wizard.sh "$@"); echo "Apply with: redwitness restart" ;;
   password) [ -e "$HOME_DIR/.env" ] || die "No configuration yet. Run: redwitness"; echo "admin / $(grep -E '^REDWITNESS_ADMIN_PASSWORD=' "$HOME_DIR/.env" | cut -d= -f2-)   (if you changed it on the Users page, this one no longer works)" ;;
   update)   docker_ready; sync_workspace force; start; echo "$VERSION" > "$HOME_DIR/.running-version" ;;

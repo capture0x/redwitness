@@ -112,14 +112,14 @@ git clone https://github.com/capture0x/redwitness.git && cd redwitness
 ./install.sh
 ```
 
-The installer checks Docker, writes `.env` with random secrets and asks three questions:
+The installer checks Docker, writes `.env` with random secrets and asks four questions:
 
 1. **Judge LLM key:** Anthropic, OpenAI or any OpenAI-compatible API, or skip and add it later. The key is written only to `.env` on your machine.
 2. **UI port:** defaults to 3000.
 3. **Sandbox runner:** optional, analyses unsafe model output in an isolated container.
 4. **Browser runner:** optional, drives a chatbot that only exists as a widget on a web page.
 
-It then builds and starts the stack and prints the address and the first admin password. Open **http://localhost:3000** and sign in as `admin`. The installer is safe to run again; `./install.sh --yes` runs without questions (for CI), and `./install.sh --port 3100` picks another port.
+It then builds and starts the stack and prints the address and the first admin password. Open **http://localhost:3000** and sign in as `admin`. The installer is safe to run again; `./install.sh --yes` runs without questions (for CI), `./install.sh --port 3100` picks another port, and `--sandbox` / `--browser` turn the optional runners on without asking.
 
 **Debian, Ubuntu, Kali (.deb):** download `redwitness_<version>_all.deb` from [Releases](https://github.com/capture0x/redwitness/releases) and install it; then start **RedWitness** from the application menu or type `redwitness`.
 

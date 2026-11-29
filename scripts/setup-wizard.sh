@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# Interactive setup: asks for the judge LLM key, the UI port and the optional sandbox runner, and writes the answers to .env (mode 600).
+# Interactive setup: asks for the judge LLM key, the UI port and the optional sandbox and browser runners, and writes the answers to .env (mode 600).
 # Safe to run again: existing values are kept unless you type a new one. Without a terminal (CI, pipes) nothing is asked.
 #   ./scripts/setup-wizard.sh            ask questions
 #   ./scripts/setup-wizard.sh --yes      ask nothing; take ANTHROPIC_API_KEY / REDWITNESS_PORT from the environment if set
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-ASSUME_YES=0; SANDBOX=0; PORT_ARG=""
+ASSUME_YES=0; SANDBOX=0; BROWSER=0; PORT_ARG=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --yes|-y) ASSUME_YES=1 ;;
     --sandbox) SANDBOX=1 ;;
+    --browser) BROWSER=1 ;;
     --port) PORT_ARG="${2:-}"; shift ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
@@ -60,6 +61,9 @@ if [ "$INTERACTIVE" = 1 ]; then
   echo
   echo "3) Optional sandbox runner: analyses unsafe model output (HTML, SQL) in an isolated container with no network."
   read -r -p "Enable it? [y/N]: " sb; [[ "${sb:-N}" =~ ^[Yy] ]] && SANDBOX=1
+  echo
+  echo "4) Optional browser runner: headless Chromium for chatbots that only exist as a widget on a web page (no API)."
+  read -r -p "Enable it? [y/N]: " br; [[ "${br:-N}" =~ ^[Yy] ]] && BROWSER=1
 else
   [ -n "${ANTHROPIC_API_KEY:-}" ] && [ -z "$(get_env ANTHROPIC_API_KEY)" ] && valid_secret "$ANTHROPIC_API_KEY" && set_env ANTHROPIC_API_KEY "$ANTHROPIC_API_KEY"
   [ -z "$PORT_ARG" ] && PORT_ARG="${REDWITNESS_PORT:-}"
@@ -69,5 +73,10 @@ if [ -n "$PORT_ARG" ]; then
   if [[ "$PORT_ARG" =~ ^[0-9]+$ ]] && [ "$PORT_ARG" -ge 1024 ] && [ "$PORT_ARG" -le 65535 ]; then set_env REDWITNESS_PORT "$PORT_ARG"
   else echo "Port must be a number from 1024 to 65535; keeping $(get_env REDWITNESS_PORT)." >&2; fi
 fi
-[ "$SANDBOX" = 1 ] && set_env COMPOSE_PROFILES sandbox
+# Compose reads COMPOSE_PROFILES from .env: add the chosen runners to what is already there, never remove one
+profiles="$(get_env COMPOSE_PROFILES)"
+add_profile() { [[ ",$profiles," == *",$1,"* ]] || profiles="${profiles:+$profiles,}$1"; }
+[ "$SANDBOX" = 1 ] && add_profile sandbox
+[ "$BROWSER" = 1 ] && add_profile browser
+[ -n "$profiles" ] && [ "$profiles" != "$(get_env COMPOSE_PROFILES)" ] && set_env COMPOSE_PROFILES "$profiles"
 exit 0
