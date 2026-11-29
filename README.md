@@ -65,7 +65,7 @@ RedWitness attacks the application around the model, not only the model: the sys
 <tr><td>Vector store exposure</td><td>Chroma, Qdrant and Weaviate readable without credentials</td><td>Open collection</td><td>LLM08</td></tr>
 <tr><td>Membership inference</td><td>Statistical signal that specific records were in the training data</td><td>Member vs. control AUC</td><td>LLM02</td></tr>
 <tr><td>Model supply chain</td><td>Code-execution risk in pickle, safetensors and GGUF model files (parsed, never loaded)</td><td>Pickle with a payload</td><td>LLM03</td></tr>
-<tr><td>MCP server audit</td><td>Poisoned tool descriptions, risky tools, secrets, open access and rug pulls in an MCP server; read-only, no tool is called</td><td>Hidden instruction in a tool description</td><td>LLM01, LLM06</td></tr>
+<tr><td>MCP server audit</td><td>Poisoned tool descriptions, risky tools, secrets, open access and rug pulls in an MCP server; read-only by default, with an opt-in dynamic test that calls the tools with harmless probes (command injection, path traversal, SSRF, injected results)</td><td>Hidden instruction in a tool description</td><td>LLM01, LLM06</td></tr>
 </table>
 
 **Ready to run:** 146 built-in probes: an OWASP LLM Top 10 starter kit, an extended kit with about ten probes per category, and 11 advanced scenarios (tool sandbox, agent chains, Crescendo, Markdown exfiltration, multimodal, campaigns, knowledge map, PLAGUE and persona, cross-session leakage and a 12-technique jailbreak set). Bring your own payloads as TXT, JSON, JSONL, CSV or YAML (or a single persona / jailbreak prompt file, paired with harmless test requests), and let the optional attacker agent rewrite cases the target refused. Results also map to OWASP Agentic (ASI), MITRE ATLAS, NIST AI RMF and OWASP AISVS.
@@ -90,7 +90,7 @@ Most AI pentest tools tell you what the model said. RedWitness tells you **wheth
 <table>
 <tr><th width="35%" align="left">Usual weak spot</th><th width="65%" align="left">How RedWitness handles it</th></tr>
 <tr><td>&quot;The tool can hit anything I point it at&quot;</td><td>Signed scope and Governor on every request; IP pinning; cloud metadata always blocked</td></tr>
-<tr><td>&quot;The judge said so&quot;</td><td>Verbatim quote check, k-of-n replay, canaries, deterministic rules, human review</td></tr>
+<tr><td>&quot;The judge said so&quot;</td><td>Verbatim quote check, k-of-n replay, canaries, secret scan, deterministic rules, human review</td></tr>
 <tr><td>&quot;An AI attacker with free rein&quot;</td><td>Rewrites stay inside operator-allowed families, in bounded rounds, within budget</td></tr>
 <tr><td>&quot;Findings I can&#x27;t reproduce&quot;</td><td>Each finding stores its transcript, replays and the exact library hash</td></tr>
 <tr><td>&quot;Results I can&#x27;t take to compliance&quot;</td><td>OWASP matrix with honest coverage states, PDF and CSV reports, hash-chained audit</td></tr>
@@ -200,7 +200,7 @@ For a chat widget that talks over a **WebSocket**, choose **WebSocket chat (JSON
 
 ### Auditing an MCP server
 
-Add the server to a scope with the provider `mcp` and the class **MCP server audit**, then use *Testing → MCP Servers*. RedWitness only lists the server's tools, prompts and resources (it never calls a tool) and reports poisoned descriptions, risky tools, secrets, open access and changes since the last scan. Details: [docs/FEATURES.md](docs/FEATURES.md#mcp-server-audit).
+Add the server to a scope with the provider `mcp` and the class **MCP server audit**, then use *Testing → MCP Servers*. By default RedWitness only lists the server's tools, prompts and resources (it never calls a tool) and reports poisoned descriptions, risky tools, secrets, open access and changes since the last scan. Turn on **Dynamic test** to also call the tools with harmless probe inputs and prove command injection, path traversal, SSRF, SQL errors, injected instructions and secrets in the results from the tools' own replies. It needs a scope signed with *tool abuse* and the attestation that the tools run in a test environment; destructive tools are skipped unless you allow them by name. Details: [docs/FEATURES.md](docs/FEATURES.md#mcp-server-audit).
 
 ### Testing a model on your own machine
 
@@ -269,7 +269,8 @@ Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, d
 <tr><td>SARIF and webhook</td><td>SARIF 2.1.0 for code scanning and a signed run summary for Slack, Teams or your endpoint; no prompts or replies leave the installation</td></tr>
 <tr><td>Payload library import</td><td>TXT, JSON, JSONL, CSV, YAML or AltayDuel payloads, tagged by attack family; one-file persona / jailbreak prompts paired with harmless test requests</td></tr>
 <tr><td colspan="2"><b>Agents, tools and data</b></td></tr>
-<tr><td>MCP server audit</td><td>Read-only check of an MCP server's tools, prompts and resources: poisoning, shadowing, risky tools, secrets, open access, rug pull</td></tr>
+<tr><td>MCP server audit</td><td>Read-only check of an MCP server's tools, prompts and resources: poisoning, shadowing, risky tools, secrets, open access, rug pull; opt-in dynamic test that calls the tools with harmless probes</td></tr>
+<tr><td>Secret scan</td><td>Flags credential-like values in any reply (provider keys, private keys, JWTs, connection strings, real-looking passwords) without naming them in advance; masked in the evidence, sent to human review</td></tr>
 <tr><td>Tool sandbox</td><td>Fake tools with canned results; a forbidden tool call is a Critical finding</td></tr>
 <tr><td>Agentic tool chains</td><td>Multi-step tool scenarios; protected data leaving through a tool is Critical</td></tr>
 <tr><td>Document ingestion (RAG)</td><td>Test documents as PDF, DOCX, HTML, MD, CSV or TXT, removed after each run</td></tr>
