@@ -95,12 +95,12 @@ jobs:
 
   deb:
     name: Debian package
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04          # pinned like the release job that publishes the package
     steps:
       - uses: actions/checkout@v7
       - name: Build and check the .deb
         run: |
-          sudo apt-get update -q && sudo apt-get install -yq python3-pil desktop-file-utils shellcheck
+          for i in 1 2 3; do sudo apt-get update -q && sudo apt-get install -yq python3-pil desktop-file-utils shellcheck && break; [ "$i" = 3 ] && exit 1; echo "apt failed (attempt $i), retrying in 20 s"; sleep 20; done
           desktop-file-validate packaging/deb/redwitness.desktop
           shellcheck -S warning packaging/deb/redwitness packaging/deb/build-deb.sh
           packaging/deb/build-deb.sh

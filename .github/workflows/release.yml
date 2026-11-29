@@ -10,12 +10,12 @@ permissions:
 
 jobs:
   deb:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04          # pinned: the package is architecture-independent, and a fixed image keeps the build reproducible
     steps:
       - uses: actions/checkout@v7
       - name: Build the .deb
         run: |
-          sudo apt-get update -q && sudo apt-get install -yq python3-pil desktop-file-utils
+          for i in 1 2 3; do sudo apt-get update -q && sudo apt-get install -yq python3-pil desktop-file-utils && break; [ "$i" = 3 ] && exit 1; echo "apt failed (attempt $i), retrying in 20 s"; sleep 20; done
           desktop-file-validate packaging/deb/redwitness.desktop
           bash -n packaging/deb/redwitness
           packaging/deb/build-deb.sh "${GITHUB_REF_NAME}"
