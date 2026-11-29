@@ -68,6 +68,8 @@ The starter kit has one or two probes per OWASP category. The **extended kit** (
 
 The probes are benign: they ask for markers, hidden values or behavior, and never for harmful content. Tool-abuse probes (LLM06) still need the scope's test-environment attestation.
 
+**Values that must never appear.** The Quick scan form takes up to ten values you planted in the target (a test key in its instructions, a code in its knowledge base), 6 to 200 characters each. A reply that contains one sends its probe to human review whatever that probe tests and whatever the judge says, so a secret leaked while answering an unrelated probe is not lost. The values stay in memory; the run records only how many there were. The New Test page has the same option as *Canary values*.
+
 ## Compliance Suite (ASI, ATLAS, NIST AI RMF, AISVS, benchmarks)
 
 The **Compliance** pages show the same test evidence through several frameworks. The mapping is derived from each case's attack class and OWASP category, and a case can add its own tags:

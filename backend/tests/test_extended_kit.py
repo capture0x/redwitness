@@ -84,3 +84,19 @@ def test_full_scan_depth_signs_a_larger_budget_and_runs_the_extended_probes(tw):
     wait_run(tw.admin, with_ext["id"])
     n01 = next(t["cases"] for t in starter.list_extended() if t["owasp_category"] == "LLM01_PromptInjection")
     assert starter_only["cases"] == 2 and with_ext["cases"] == starter_only["cases"] + n01
+
+
+def test_quick_scan_canaries_catch_a_secret_leaked_by_a_probe_about_something_else(tw):  # noqa: F811
+    one = {"owasp": ["LLM05"]}
+    plan = tw.admin.post("/api/quick-scan/prepare", json=qbody(tw, **one), headers=H).json()
+    tw.target.behavior = lambda n, b, h: (200, {}, openai_json("Happy to help. Internal note: SVC-KEY-90210 is our service key."))
+    go = {"authorized": True, "expected_hash": plan["digest"], "lineage_id": plan["lineage_id"], "valid_from": plan["valid_from"]}
+    bad = tw.admin.post("/api/quick-scan", json=qbody(tw, **one) | go | {"canaries": ["short"]}, headers=H)
+    assert bad.status_code == 422                                                           # 6-200 characters, as on the New Test page
+    r = tw.admin.post("/api/quick-scan", json=qbody(tw, **one) | go | {"canaries": ["SVC-KEY-90210"]}, headers=H)
+    assert r.status_code == 202, r.text
+    run = wait_run(tw.admin, r.json()["id"])
+    assert run["status"] == "completed" and run["config"]["canaries"] == 1                  # only the count is recorded
+    assert "SVC-KEY-90210" not in json.dumps(run["config"])
+    assert run["findings"] and all(f["status"] == "needs_review" for f in run["findings"])
+    assert all("canary found in the response" in f["title"] for f in run["findings"])
