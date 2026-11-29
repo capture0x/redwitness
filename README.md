@@ -13,6 +13,7 @@ Every test runs inside a signed authorization scope, and every finding is proven
 </p>
 
 <p>
+<a href="https://github.com/capture0x/redwitness/releases/latest"><img src="https://img.shields.io/github/v/release/capture0x/redwitness?style=flat-square&label=release" alt="Latest release"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square" alt="License: AGPL-3.0"></a>
 <a href="https://github.com/capture0x/redwitness/actions/workflows/ci.yml"><img src="https://github.com/capture0x/redwitness/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <img src="https://img.shields.io/badge/python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12+">
@@ -529,6 +530,8 @@ cd frontend && npm run typecheck && npm run build
 sandbox/run_e2e.sh mock                            # browser checks inside an isolated network namespace
 ```
 
+The backend suite has about 960 tests. The end-to-end run drives every page and form in a real Chromium (279 UI checks) and the engine modules against stand-in targets (43 checks), with no access to the outside network.
+
 Running without Docker, the test layers and CI are described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentation
@@ -537,6 +540,7 @@ Running without Docker, the test layers and CI are described in [CONTRIBUTING.md
 - [`docs/LLM_REDTEAM.md`](docs/LLM_REDTEAM.md) - design decisions, judge measurements, OWASP decisions
 - [`docs/FEATURES.md`](docs/FEATURES.md) - feature guide: every module in detail, with screenshots
 - [`docs/KNOWN_LIMITS.md`](docs/KNOWN_LIMITS.md) - the full list of known limits
+- [`CHANGELOG.md`](CHANGELOG.md) - what changed in each version
 - [`sandbox/README.md`](sandbox/README.md) - the isolated E2E environment
 - [`.env.example`](.env.example) - the environment variable template
 
@@ -554,6 +558,7 @@ install.sh          Interactive installer
 packaging/deb/      Debian package: redwitness command, menu entry and icon (build-deb.sh)
 docker-compose.yml  The whole stack with one command
 .github/            CI, Dependabot, issue and pull request templates
+CHANGELOG.md        Changes in each version
 LICENSE             GNU AGPL-3.0
 ```
 

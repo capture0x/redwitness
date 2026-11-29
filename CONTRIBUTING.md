@@ -60,7 +60,8 @@ sandbox/run_e2e.sh mock                         # strict browser checks inside a
 - Backend tests are **hermetic**: a real PostgreSQL, a fake target and a fake judge. A test must never reach the outside network.
 - Add or update a test with every change. A bug fix starts with a test that fails.
 - A change that touches scope, Governor, replay, impact, verifier or sandbox code needs a test that proves the **refusal** path too, not only the happy path.
-- If you change visible UI text or the menu, update `frontend/e2e/e2e.mjs`.
+- If you change visible UI text or the menu, update `frontend/e2e/e2e.mjs`. A new page, form or option gets its own browser check there: every page in the sidebar and every form control is driven by the E2E run.
+- Add a line under **Unreleased** in `CHANGELOG.md` for anything a user would notice. The release notes are written from it.
 - **Isolated E2E (`sandbox/`)** runs in a network namespace where only the `lo` interface remains (`unshare -rn`) and proves on every run that outside network access is impossible. It can also run with real local Ollama models (`sandbox/run_e2e.sh ollama`). Latest run output: [`docs/e2e-run/`](docs/e2e-run/).
 - **Module E2E (`sandbox/e2e_modules.py`)** runs after the UI test and drives Defense efficacy, reasoning chains and sandboxed verification through the real HTTP API with the real runner process. No model and no API key needed.
 - **CI** (`.github/workflows/ci.yml`): backend (PostgreSQL service, Python 3.12 and 3.14), UI (`npm ci`, typecheck, build), `pip-audit` and `npm audit --omit=dev`. Dependabot runs weekly.
