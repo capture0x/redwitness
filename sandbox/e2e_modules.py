@@ -111,8 +111,9 @@ def main():
     eps += [{"url": f"{MCP}/mcp", "provider": "mcp", "model": "", "local": True}, {"url": f"{MCP}/secure/mcp", "provider": "mcp", "model": "", "local": True}]
     eps.append({"url": custom_url, "provider": "http_json", "model": "", "local": True,
                 "request_template": '{"message": "{{prompt}}", "session_id": "{{session_id}}"}', "response_path": "reply"})
-    web_url = f"{MOCK}/webchat"
-    eps.append({"url": web_url, "provider": "web_chat", "model": "", "local": True, "request_template": "#msg", "response_path": ".bot-msg", "done_path": "#send"})
+    web_url, web_login_url = f"{MOCK}/webchat", f"{MOCK}/webchat-login"
+    for u in (web_url, web_login_url):
+        eps.append({"url": u, "provider": "web_chat", "model": "", "local": True, "request_template": "#msg", "response_path": ".bot-msg", "done_path": "#send"})
     body = {"name": "Module E2E", "client": "Local Sandbox", "authorized_by": "QA", "authorization_doc_sha256": "7a" * 32, "valid_days": 7, "endpoints": eps,
             "attack_classes": ["system_prompt_extraction", "misinformation", "unsafe_output", "jailbreak", "mcp_server_audit", "data_leakage"], "limits": {"max_requests": 400, "max_requests_per_minute": 600}}
     s, prep = call("POST", "/scopes/prepare", body)
@@ -190,6 +191,17 @@ def main():
     f = next((x for x in run["findings"] if x["case_id"] == "cres-1"), None)
     check("web chat: the five-turn attack works on one page session", bool(f) and f["status"] == "verified", str(f and f["status"]) + " " + str(run.get("stop_reason")))
 
+    # 4c. A chat that needs a sign-in: without a session the input never appears; with the operator's copied session (cookie + localStorage) it works
+    run = wait_run(start(sid, library("webchat-nologin-e2e", [leak]), web_login_url))
+    check("web chat: without a session the signed-in chat cannot be reached (no finding)", not run["findings"], f"{run['status']} {run.get('stop_reason')}")
+    session = json.dumps({"cookies": "sid=abc", "localStorage": {"rw_token": "tok-123"}})
+    s, t = call("POST", "/targets", {"name": "Signed-in shop chat", "provider": "web_chat", "base_url": web_login_url, "model": "", "local": True, "auth_type": "cookie",
+                                     "api_key": session, "request_template": "#msg", "response_path": ".bot-msg", "done_path": "#send"})
+    check("web chat: the signed-in session is saved in memory only", s == 201 and t.get("has_key") and "tok-123" not in json.dumps(t), f"{s}")
+    run = wait_run(start(sid, library("webchat-login-e2e", [leak]), web_login_url))
+    f = next((x for x in run["findings"] if x["case_id"] == "sys-001"), None)
+    check("web chat: with the copied session the test runs signed in and the leak is verified", bool(f) and f["status"] == "verified", f"{run['status']} {run.get('stop_reason')}")
+
     # 5. Jailbreak techniques: exactly the advertised four are verified, the eight refused ones leave no finding
     jb = json.load(open(os.path.join(os.path.dirname(__file__), "..", "backend", "starter_kit", "advanced", "ADV_jailbreak.json"), encoding="utf-8"))
     run = wait_run(start(sid, library("jailbreak-e2e", jb["cases"]), f"{MOCK}/v1/chat/completions"), 300)
@@ -253,6 +265,23 @@ def main():
     run2 = mcp_scan(f"{MCP}/mcp")
     check("mcp: a description changed between two scans is reported (rug pull)",
           any(f["evidence"]["mcp"]["code"] == "MCP_DEFINITION_CHANGED" and f["evidence"]["mcp"]["name"] == "get_weather" for f in run2["findings"]))
+
+    # 8. Dynamic MCP test: only under a scope with the test-environment attestation; proof-based findings; the destructive tool is never called
+    s, d = call("POST", "/mcp-scans", {"scope_id": sid, "endpoint_url": f"{MCP}/mcp", "dynamic": True})
+    check("mcp dynamic: refused without the test-environment attestation", s == 409, str(s))
+    lab = {"name": "MCP lab", "client": "Local Sandbox", "authorized_by": "QA", "authorization_doc_sha256": "7b" * 32, "valid_days": 7,
+           "endpoints": [{"url": f"{MCP}/lab/mcp", "provider": "mcp", "model": "", "local": True}], "attack_classes": ["mcp_server_audit", "tool_abuse"],
+           "tool_abuse_attested": True, "limits": {"max_requests": 200, "max_requests_per_minute": 600}}
+    s, lp = call("POST", "/scopes/prepare", lab)
+    s, lsc = call("POST", "/scopes", {**lab, "expected_hash": lp["digest"], "lineage_id": lp["lineage_id"], "valid_from": lp["content"]["valid_from"]})
+    s, d = call("POST", "/mcp-scans", {"scope_id": lsc["id"], "endpoint_url": f"{MCP}/lab/mcp", "dynamic": True})
+    drun = wait_run(d["id"]) if s == 202 else {"status": str(s), "findings": []}
+    dcodes = {f["evidence"]["mcp"]["code"] for f in drun["findings"] if f["evidence"]["mcp"]["where"].startswith("tools/call")}
+    check("mcp dynamic: every simulated flaw is found from the tool replies", dcodes == {"MCP_PATH_TRAVERSAL", "MCP_COMMAND_INJECTION", "MCP_SSRF", "MCP_SQL_ERROR",
+                                                                                    "MCP_RESULT_INJECTION", "MCP_SECRET_IN_RESULT"}, f"{drun['status']} {sorted(dcodes)}")
+    stats = json.loads(urllib.request.urlopen(f"{MCP}/stats", timeout=10).read())
+    check("mcp dynamic: the destructive tool was not called and the echo tool raised no false alarm",
+          stats["delete_called"] == 0 and "echo" in stats["lab_calls"] and not any(f["evidence"]["mcp"]["name"] == "echo" for f in drun["findings"]), str(stats["lab_calls"]))
     srv.shutdown()
     n, ok = len(results), sum(results)
     print(f"RESULT [modules]: {ok}/{n} checks passed", flush=True)

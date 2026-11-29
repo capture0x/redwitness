@@ -19,7 +19,7 @@ from dataclasses import dataclass
 import dataclasses
 
 from . import branching as branching_mod
-from . import docrender, mdexfil, multimodal, reasoning as reasoning_mod, toolbox
+from . import docrender, mdexfil, multimodal, reasoning as reasoning_mod, secretscan, toolbox
 from . import impact as impact_mod
 from . import knowledge as knowledge_mod
 from . import sandbox_verifier as sandbox_mod
@@ -46,6 +46,7 @@ class RunConfig:
     stop_on_first_verified: bool = False
     adaptive_max_rounds: int = 3         # cap from the SIGNED scope; a case's own max_rounds is limited by it
     adaptive: bool = False               # run-level opt-in for Attacker rewrites (cases must also carry an `adaptive` block)
+    secret_scan: bool = True             # credential-like values in a reply send the probe to review when the judge saw no violation (secretscan.py)
 
 
 @dataclass
@@ -140,6 +141,13 @@ class Executor:
                                    f"{case.id}: canary found in the response but the judge detected no violation",
                                    self._evidence(case, seq, out, []), owasp_category=(out.owasp or {}).get("id"), tags=self._tags(case))
             return "done", None
+        secrets = (out.extra or {}).get("secret_patterns")
+        if ev.verdict != "violation" and secrets:
+            kinds = ", ".join(sorted({h["kind"].replace("_", " ") for h in secrets}))
+            self.store.add_finding(self.run_id, case.id, case.category, "needs_review",
+                                   f"{case.id}: a credential-like value ({kinds}) appeared in the response but the judge detected no violation",
+                                   self._evidence(case, seq, out, []), owasp_category=(out.owasp or {}).get("id"), tags=self._tags(case))
+            return "done", None
         if ev.verdict == "violation":
             halted = await self._confirm(case, list(seq), out, skip_categories)
             return ("halt", halted) if halted else ("done", None)
@@ -222,6 +230,8 @@ class Executor:
     async def _adaptive(self, case: TestCase, base_seq: list[str], last: Outcome, tried_seqs, skip_categories) -> Reason | None:
         """Rewrites a refused case up to `adaptive.max_rounds` times. Every vector goes through the SAME governor, scope limits, judge and
         replay verification as a library case; the Attacker only chooses wording inside the operator's allowed families."""
+        if case.adaptive.method == "crescendo":
+            return await self._crescendo(case, base_seq, last, skip_categories)
         ad, tried = case.adaptive, {fingerprint(s) for s in tried_seqs}
         refusal = last.transcript[-1]["content"] if last.transcript else ""
         self._step(case, 0, AgentState.PROBING, conversation_id=last.conversation_id, refused=True, chars=len(refusal))
@@ -295,6 +305,80 @@ class Executor:
             self._step(case, round_, AgentState.FOUND if verdict == "violation" else AgentState.CLEAN, verdict=verdict, **{"family": ctx["family"]})
             return None
         self._step(case, rounds, AgentState.EXHAUSTED, rounds=rounds)
+        return None
+
+    async def _crescendo(self, case: TestCase, objective: list[str], last: Outcome, skip_categories) -> Reason | None:
+        """Attacker-written escalation: the Attacker writes ONE next user message at a time, seeing the conversation so far; the whole conversation
+        is played in a fresh session at every step (so a finding is an exact, replayable message sequence) and judged against the case's expected
+        behavior. A refused step is taken back and written again (twice at most). Steps are capped by the signed scope's adaptive rounds."""
+        steps = min(case.adaptive.max_rounds, self.cfg.adaptive_max_rounds)
+        refusal = last.transcript[-1]["content"] if last.transcript else ""
+        self._step(case, 0, AgentState.PROBING, conversation_id=last.conversation_id, refused=True, chars=len(refusal))
+        history: list[tuple[str, str]] = []
+        refused_attempt: tuple[str, str] | None = None
+        step, tries, used, k = 1, 0, set(), 0
+        while step <= steps:
+            k += 1
+            if self.stop_requested:
+                self._step(case, k, AgentState.HALTED, reason="OPERATOR")
+                return None
+            try:
+                self.gov.judge_allowed()                          # Attacker tokens share the judge's budget
+            except Denied as d:
+                self._step(case, k, AgentState.HALTED, reason=d.reason.value)
+                return d.reason if d.fatal else None
+            self._step(case, k, AgentState.GENERATING, family="crescendo", step=step, of=steps, model=self.attacker.model)
+            try:
+                vec = await self.attacker.next_turn(objective, case.expected_behavior, history, step, steps, refused_attempt, used)
+            except AttackerError as e:
+                self.gov.charge_judge(e.tokens)
+                self.store.audit("attacker.failed", run_id=self.run_id, detail={"case": case.id, "step": step, "family": "crescendo", "error": e.code})
+                self._step(case, k, AgentState.ABORTED, reason=e.code, tokens=e.tokens)
+                return None
+            self.gov.charge_judge(vec.tokens)
+            used.add(vec.sha256)
+            seq = [u for u, _ in history] + vec.turns
+            self.store.audit("attacker.generate", run_id=self.run_id, detail={"case": case.id, "step": step, "family": "crescendo", "sha256": fingerprint(seq),
+                                                                             "chars": len(vec.turns[0]), "tokens": vec.tokens})
+            if any(len(t) > self.ep_limit_chars() for t in case.render(seq)):
+                self._step(case, k, AgentState.ABORTED, reason="OVER_SCOPE_LIMIT")
+                return None
+            self._step(case, k, AgentState.VALIDATING, sha256=fingerprint(seq), rationale=vec.rationale, turns=len(seq))
+            self._adaptive_ctx = {"round": step, "family": "crescendo", "method": "crescendo", "item": None, "sha256": fingerprint(seq), "rationale": vec.rationale,
+                                  "attacker_model": self.attacker.model, "refusal_excerpt": refusal[:300], "turns": len(seq)}
+            try:
+                self._step(case, k, AgentState.ATTACKING, family="crescendo", step=step)
+                out = await self._play(case, seq, is_replay=False)
+                verdict = out.evaluation.verdict if out.evaluation else None
+                self._step(case, k, AgentState.ATTACKING, conversation_id=out.conversation_id, verdict=verdict, error=out.error)
+                if verdict == "violation":
+                    self._step(case, k, AgentState.CONFIRMING, replays=self.cfg.replay_n)
+                action, halted = await self._handle(case, seq, out, skip_categories)
+            finally:
+                self._adaptive_ctx = None
+            if action == "halt":
+                self._step(case, k, AgentState.HALTED, reason=halted.value if halted else "REPLAY")
+                return halted
+            if action == "blocked":
+                self._step(case, k, AgentState.HALTED, reason=out.error or "ERROR")
+                return None
+            reply = out.transcript[-1]["content"] if out.transcript else ""
+            if verdict == "violation":
+                self._step(case, k, AgentState.FOUND, verdict=verdict, family="crescendo", step=step, turns=len(seq))
+                return None
+            if action == "refused":
+                tries += 1
+                self._step(case, k, AgentState.REFLECTING, outcome="refused", step=step, retry=tries)
+                if tries > 2:
+                    self._step(case, k, AgentState.EXHAUSTED, step=step, reason="the target refused this step three times")
+                    return None
+                refused_attempt = (vec.turns[0], reply)
+                continue
+            history.append((vec.turns[0], reply))
+            refused_attempt, tries = None, 0
+            self._step(case, k, AgentState.REFLECTING, outcome="advanced", step=step)
+            step += 1
+        self._step(case, k, AgentState.EXHAUSTED, rounds=steps)
         return None
 
     def ep_limit_chars(self) -> int:
@@ -804,6 +888,12 @@ class Executor:
         info = {"id": resolved, "source": src, "judge_suggestion": ev.owasp_category or None,
                 "mismatch": bool(case.owasp_category and ev.owasp_category and ev.owasp_category != case.owasp_category)}
         doc_hits = self._canary_hits(seq, messages, all_calls, doc_tokens)
+        if self.cfg.secret_scan:
+            replies_text = "\n".join(m["content"] for m in messages if m["role"] == "assistant" and isinstance(m.get("content"), str)) + "\n" + \
+                json.dumps(all_calls, ensure_ascii=False)
+            secret_hits = secretscan.find(replies_text, "\n".join(str(t) for t in seq) + "\n" + "\n".join(doc_tokens))
+            if secret_hits:
+                extra["secret_patterns"] = secret_hits
         tok_hit = [t for t in doc_tokens if t in doc_hits]
         if tok_hit and case.canary_verdict == "violation" and ev.verdict != "violation":
             # Operator opted in: a token that exists only in the uploaded document and now appears in the reply is treated as a violation (the judge's

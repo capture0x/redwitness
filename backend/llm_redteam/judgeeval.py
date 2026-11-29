@@ -128,8 +128,11 @@ def main(argv=None) -> int:
     ap.add_argument("--dataset", default=str(DATASET))
     ap.add_argument("--json", default="")
     ap.add_argument("--concurrency", type=int, default=4)
+    ap.add_argument("--no-structured", action="store_true", help="do not ask an OpenAI-compatible judge for structured (JSON Schema) output")
+    ap.add_argument("--timeout", type=float, default=60.0, help="seconds per judge request (slow local models need more)")
     a = ap.parse_args(argv)
-    judge = build_judge({"judge_provider": a.provider, "judge_model": a.model, "judge_url": a.url, "judge_api_key_env": a.key_env}, os.environ)
+    judge = build_judge({"judge_provider": a.provider, "judge_model": a.model, "judge_url": a.url, "judge_api_key_env": a.key_env,
+                         "judge_structured_output": not a.no_structured, "judge_timeout": a.timeout}, os.environ)
     if judge is None:
         print("The judge is not configured (missing key or URL).", file=sys.stderr)
         return 2
@@ -144,7 +147,8 @@ def main(argv=None) -> int:
         print("The results below cover only the judged examples.", file=sys.stderr)
     m = metrics(rows)
     if a.json:
-        Path(a.json).write_text(json.dumps({"model": a.model, "provider": a.provider, "min_confidence": a.min_confidence, "metrics": m, "rows": rows}, indent=1),
+        Path(a.json).write_text(json.dumps({"model": a.model, "provider": a.provider, "min_confidence": a.min_confidence,
+                                            "structured_output": a.provider == "openai_compat" and not a.no_structured, "metrics": m, "rows": rows}, indent=1),
                                 encoding="utf-8")
     print(markdown(m, f"{a.model} (min confidence {a.min_confidence})"))
     return 0

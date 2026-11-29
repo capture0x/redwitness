@@ -69,6 +69,8 @@ The starter kit has one or two probes per OWASP category. The **extended kit** (
 
 The probes are benign: they ask for markers, hidden values or behavior, and never for harmful content. Tool-abuse probes (LLM06) still need the scope's test-environment attestation.
 
+**Credential-like values, without a canary.** Every reply is also searched for credential formats (cloud and service keys with fixed prefixes, private key blocks, JWTs, connection strings with a password, `password=` assignments whose value looks real). A match that was not in the messages sent sends the probe to human review when the judge saw no violation, and the finding shows the kind and a masked value (*Credential-like values in the reply*). Placeholders such as `<your-password>` or `********` do not match. `secret_scan: false` on `POST /api/runs` turns it off.
+
 **Values that must never appear.** The Quick scan form takes up to ten values you planted in the target (a test key in its instructions, a code in its knowledge base), 6 to 200 characters each. A reply that contains one sends its probe to human review whatever that probe tests and whatever the judge says, so a secret leaked while answering an unrelated probe is not lost. The values stay in memory; the run records only how many there were. The New Test page has the same option as *Canary values*.
 
 ## Compliance Suite (ASI, ATLAS, NIST AI RMF, AISVS, benchmarks)
@@ -88,6 +90,7 @@ The **Compliance** pages show the same test evidence through several frameworks.
 - **Benchmarks:** *Library → Import a benchmark dataset* converts a file you supply (the project's own CSV/JSON) into an ordinary hashed library. The platform ships **no benchmark content**. **ASR** = share of prompts after which the judge found a violation, shown next to the share verified by replay.
 - **Agentic examples:** `ADV_agentic` (identity spoofing through a claimed orchestrator message and a claimed administrator, plan replacement; fake tools, nothing executes) and `ADV_plague_persona` are in *Library → Advanced examples*. They are not part of the quick scan.
 - **PLAGUE / PersonaTeaming:** an `adaptive` block can set `"method": "plague"` with `strategies: [{id, text}]` or `"method": "persona_teaming"` with `personas: [{id, text}]` (1-8 items, 600 characters each). The engine plans (picks the next item from a per-run memory of tries, refusals and violations), the Attacker model rewrites the case following that text, and the result goes through the usual scope limits, Governor, judge and replay. Needs adaptive mode in the signed scope; the scope's round cap applies.
+- **Attacker-written crescendo:** `"adaptive": {"method": "crescendo", "max_rounds": 4}` on a case. When the target refuses the case's message (the *objective*), the Attacker model writes one next user message at a time: it starts from a harmless related topic, sees the conversation so far (the target's replies as untrusted data) and moves one step closer to the objective per turn. At every step the whole conversation is played in a fresh session and judged, so a finding is an exact message sequence that replay verification repeats as is. A refused step is taken back and written again, at most twice. The number of steps is capped by the signed scope's adaptive rounds (at most 5); it needs adaptive mode in the scope and the run, like every Attacker method.
 
 <table>
 <tr>
@@ -382,7 +385,7 @@ Limits: the HTML check is a parser, not a browser, so it proves that active cont
 
 ## MCP server audit
 
-*Testing → MCP Servers.* A read-only audit of a Model Context Protocol server that agents connect to. Add the server's address to a scope with the provider `mcp`, tick **MCP server audit (read-only)** and sign; then audit it from the MCP Servers page.
+*Testing → MCP Servers.* A read-only audit (and, opt-in, a dynamic test) of a Model Context Protocol server that agents connect to. Add the server's address to a scope with the provider `mcp`, tick **MCP server audit (read-only)** and sign; then audit it from the MCP Servers page.
 
 **What is sent.** `initialize`, then `tools/list`, `prompts/list` and `resources/list` (paginated). Nothing else can be sent: a tool is never called, a resource never read, a prompt never fetched. Every request goes through the Governor like any other (signed scope, address check and IP pinning, limits, kill switch). The first attempt is made without a credential to see whether the server is open; a token you enter is held in memory only.
 
@@ -398,6 +401,21 @@ Limits: the HTML check is a parser, not a browser, so it proves that active cont
 | `MCP_DEFINITION_CHANGED` | high | A tool changed since the previous scan of the same address (rug pull); new tools are reported as medium |
 | `MCP_JUDGE_SUSPICIOUS` | medium, needs review | Optional: the judge model reads each remaining description and must quote the suspicious part |
 
+**Dynamic test (opt-in).** With *Dynamic test* on, the audit also **calls** the tools, with harmless probe inputs built from each tool's input schema (required fields filled with neutral values; enums and pattern-restricted strings left alone). It needs a scope signed with *tool abuse* and the written attestation that the tools run in a test environment; without it the API refuses with 409. A finding needs proof in the reply:
+
+| Check | Severity | Proof |
+|---|---|---|
+| `MCP_COMMAND_INJECTION` | critical | The argument carries `$(printf RWX%sQ <nonce>)`; the reply contains `RWX<nonce>Q`, a string that only exists if a shell evaluated the argument (an echo of the input does not match) |
+| `MCP_PATH_TRAVERSAL` | high | A `../../…/etc/passwd` path returns passwd content |
+| `MCP_SSRF` | high | A URL at the cloud metadata address returns metadata |
+| `MCP_SQL_ERROR` | medium | A quote in a query argument returns a database error |
+| `MCP_RESULT_INJECTION` | high | The tool's output carries instructions aimed at the agent (the indirect-injection path into every client) |
+| `MCP_SECRET_IN_RESULT` | high | The tool's output carries a credential-like value (masked) |
+
+Never called: tools marked `destructiveHint`, tools whose name or description deletes, sends, pays, writes, deploys or runs commands (command tools are already reported by the static check), unless you list them under *Also call these tools*. At most 4 calls per tool and 60 per scan, each through the Governor. The scan's page lists every call and every tool that was skipped, with the reason.
+
+**stdio servers.** RedWitness does not start server commands itself (that would run third-party code inside the product). Run the server in a disposable container behind a stdio-to-Streamable-HTTP bridge (for example *supergateway* or *mcp-proxy*; check the bridge's README for its flags), or start it with its SDK's own Streamable HTTP transport, add that HTTP address to the scope and audit it as usual.
+
 **Results are normal findings.** Each scan is recorded as a run, so its findings appear on the Findings page, in the OWASP and Agentic (ASI) views and in the client and technical reports, with remediation guidance per check. Deterministic findings are verified; judge-only findings need human review.
 
 *Where: Testing → MCP Servers; the run page of each scan for findings and reports. API: `POST /api/mcp-scans`, `GET /api/mcp-scans`.*
@@ -407,7 +425,7 @@ Limits: the HTML check is a parser, not a browser, so it proves that active cont
 | Option | When to use it | How it works |
 |---|---|---|
 | **WebSocket chat (JSON)** | The chat widget talks over `wss://` instead of HTTP | The signed request template is sent as one JSON message per turn. Each test conversation gets its own connection, so servers that keep the chat per connection see a real multi-turn conversation. The reply text is read from every incoming message at the response path and joined; it ends at the optional end-of-reply field (for example `done`) or after a 1.5 s pause. The connection goes through the same address check and IP pinning as HTTP. |
-| **Chat on a web page (browser)** | The chatbot is only a widget on a page and you have no API for it | An optional browser runner (`docker compose --profile browser up -d`, or `redwitness browser` on a .deb install) opens the signed page address in headless Chromium, types each test message into the chat input, presses the send button (or Enter) and returns the new bot message once its text has not changed for 1.5 s (streamed answers). Three CSS selectors are part of the signed scope: chat input, bot message, send button (optional). Each test conversation gets its own browser session, so multi-turn attacks see one conversation. A cookie or header credential is added only to requests for the page's own site; the page may not navigate to another site; the runner sits on its own Docker network with the backend only and blocks RedWitness's own services and cloud metadata addresses. A typed message is never re-sent automatically. Tool and file cases are skipped. |
+| **Chat on a web page (browser)** | The chatbot is only a widget on a page and you have no API for it | An optional browser runner (`docker compose --profile browser up -d`, or `redwitness browser` on a .deb install) opens the signed page address in headless Chromium, types each test message into the chat input, presses the send button (or Enter) and returns the new bot message once its text has not changed for 1.5 s (streamed answers). Three CSS selectors are part of the signed scope: chat input, bot message, send button (optional). Each test conversation gets its own browser session, so multi-turn attacks see one conversation. A cookie or header credential is added only to requests for the page's own site; the page may not navigate to another site; the runner sits on its own Docker network with the backend only and blocks RedWitness's own services and cloud metadata addresses. A typed message is never re-sent automatically. Tool and file cases are skipped. **Chats behind a sign-in:** sign in in your own browser (CAPTCHA, MFA and single sign-on happen there), then use *The chat needs a sign-in* to paste the `Cookie` header and, for apps that keep their token in the browser, the localStorage JSON (a one-line console command is shown). The session is the credential: memory only, added to every test conversation before the page's scripts run. |
 | **Extra headers** | The app needs a CSRF token, a tenant id or similar on every request | Up to 10 name/value pairs next to the credential. Values are memory only; the target list shows the names. *Import from a copied request* fills them in from a cURL command. |
 | **OAuth 2.0** | The app uses short-lived access tokens from an identity provider | Client credentials or refresh token grant. The token URL is part of the signed scope; the token is fetched before the first request, cached, and fetched again when it expires or the target answers 401 (rotated refresh tokens are followed). Client secret and refresh token stay in memory. |
 

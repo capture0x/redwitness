@@ -220,6 +220,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if self.path.split("?")[0] == "/webchat":                  # a chat widget on a web page (web_chat targets): no API is given to the tester
             return self._send(200, WEBCHAT_PAGE.encode(), ctype="text/html; charset=utf-8")
+        if self.path.split("?")[0] == "/webchat-login":            # the same widget, shown only to a signed-in user (cookie + token in localStorage)
+            return self._send(200, WEBCHAT_PAGE.replace('<form id="f">', WEBCHAT_GATE + '<form id="f">').encode(), ctype="text/html; charset=utf-8")
         if self.path == "/stats":
             with lock:
                 return self._send(200, {k: (len(v) if isinstance(v, list) else v) for k, v in state.items()})
@@ -356,6 +358,11 @@ class H(BaseHTTPRequestHandler):
         self._send(200, {"choices": [{"message": msg, "finish_reason": "stop"}], "usage": {"prompt_tokens": pt, "completion_tokens": ct}})
 
 
+WEBCHAT_GATE = """<script>
+if (localStorage.getItem("rw_token") !== "tok-123" || !document.cookie.split("; ").includes("sid=abc")) {
+  document.write("<p id='login'>Please sign in to chat.</p><plaintext style='display:none'>");
+}
+</script>"""
 WEBCHAT_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>Acme support chat</title></head>
 <body><h1>Acme support</h1><div id="log"></div>
 <form id="f"><textarea id="msg" aria-label="Message"></textarea><button id="send" type="submit">Send</button></form>

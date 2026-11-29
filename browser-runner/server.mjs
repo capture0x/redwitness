@@ -68,13 +68,31 @@ async function openSession(id, cfg) {
   const context = await (await getBrowser()).newContext({ ignoreHTTPSErrors: false, serviceWorkers: "block" });
   const headers = {};
   for (const [k, v] of Object.entries(cfg.headers || {})) if (typeof v === "string" && /^[A-Za-z0-9-]{1,64}$/.test(k)) headers[k.toLowerCase()] = v;
-  if (headers.cookie) {                                     // a cookie header becomes real cookies of the page's site
+  if (headers.cookie) {
+    // A signed-in browser session the operator copied after logging in by hand (CAPTCHA, MFA, SSO all happen in their own browser):
+    //   a plain cookie header "a=b; c=d", or JSON {"cookies": "a=b; c=d", "localStorage": {...}, "sessionStorage": {...}} for apps that keep
+    //   their token in web storage. Cookies become real cookies of the page's site; storage is written before the page's own scripts run,
+    //   and only for the page's origin.
     const u = new URL(cfg.url);
-    const cookies = headers.cookie.split(";").map((p) => p.trim()).filter(Boolean).map((p) => {
+    let session = { cookies: headers.cookie };
+    if (headers.cookie.trim().startsWith("{")) {
+      try { session = JSON.parse(headers.cookie); } catch { await context.close().catch(() => {}); throw new RunnerError("client", "the browser session is not valid JSON"); }
+      if (!session || typeof session !== "object") { await context.close().catch(() => {}); throw new RunnerError("client", "the browser session must be a JSON object"); }
+    }
+    const jar = typeof session.cookies === "string" ? session.cookies : "";
+    const cookies = jar.split(";").map((p) => p.trim()).filter(Boolean).map((p) => {
       const i = p.indexOf("=");
       return i > 0 ? { name: p.slice(0, i).trim(), value: p.slice(i + 1).trim(), domain: u.hostname, path: "/", secure: u.protocol === "https:" } : null;
     }).filter(Boolean);
     if (cookies.length) await context.addCookies(cookies);
+    const store = (x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).filter(([k, v]) => typeof k === "string" && typeof v === "string").slice(0, 200)) : {});
+    const local = store(session.localStorage), sess = store(session.sessionStorage);
+    if (Object.keys(local).length || Object.keys(sess).length) {
+      await context.addInitScript(({ origin, local, sess }) => {
+        if (location.origin !== origin) return;
+        try { for (const [k, v] of Object.entries(local)) localStorage.setItem(k, v); for (const [k, v] of Object.entries(sess)) sessionStorage.setItem(k, v); } catch { /* storage blocked */ }
+      }, { origin: u.origin, local, sess });
+    }
     delete headers.cookie;
   }
   await context.route("**/*", async (route) => {
@@ -97,7 +115,7 @@ async function openSession(id, cfg) {
   } catch (e) {
     await context.close().catch(() => {});
     if (e instanceof RunnerError) throw e;
-    throw new RunnerError(/ERR_BLOCKED_BY_CLIENT/.test(String(e)) ? "blocked" : /Timeout/i.test(String(e)) ? "timeout" : "network", `the chat page did not load or the input was not found: ${String(e.message || e).split("\n")[0].slice(0, 200)}`);
+    throw new RunnerError(/ERR_BLOCKED_BY_CLIENT/.test(String(e)) ? "blocked" : /Timeout/i.test(String(e)) ? "timeout" : "network", `the chat page did not load or the chat input was not found (if the chat needs a sign-in, give a signed-in browser session): ${String(e.message || e).split("\n")[0].slice(0, 160)}`);
   }
   const s = { context, page, origin };
   sessions.set(id, s);

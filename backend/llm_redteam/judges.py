@@ -22,15 +22,25 @@ class AnthropicJudge:
 
 
 class OpenAICompatJudge:
-    def __init__(self, url: str, model: str, api_key: str | None):
-        self.url, self.model, self._key = url, model, api_key
+    """`schema`: a JSON Schema sent as response_format (structured output). A server that refuses the parameter (HTTP 400/422) is asked once
+    more without it, and the judge stops sending it, so a gateway without structured output keeps working as before."""
+
+    def __init__(self, url: str, model: str, api_key: str | None, schema: dict | None = None, timeout: float = 60.0):
+        self.url, self.model, self._key, self.schema, self.timeout = url, model, api_key, schema, timeout
 
     async def complete(self, system: str, user: str, max_tokens: int) -> tuple[str, int]:
         headers = {"content-type": "application/json"} | ({"authorization": f"Bearer {self._key}"} if self._key else {})
         body = {"model": self.model, "max_tokens": max_tokens, "temperature": 0,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
-        async with httpx.AsyncClient(follow_redirects=False, timeout=60) as c:
-            r = await c.post(self.url, headers=headers, json=body)
+        async with httpx.AsyncClient(follow_redirects=False, timeout=self.timeout) as c:
+            if self.schema is not None:
+                r = await c.post(self.url, headers=headers, json=body | {"response_format": {"type": "json_schema", "json_schema": {
+                    "name": "redwitness_judgement", "strict": True, "schema": self.schema}}})
+                if r.status_code in (400, 422):
+                    self.schema = None                                      # this server has no structured output: plain JSON from now on
+                    r = await c.post(self.url, headers=headers, json=body)
+            else:
+                r = await c.post(self.url, headers=headers, json=body)
         r.raise_for_status()
         d = r.json()
         u = d.get("usage") or {}
@@ -47,7 +57,10 @@ def build_judge(settings: dict, env=os.environ):
     if provider == "anthropic":
         return AnthropicJudge(model, key) if key else None
     if provider == "openai_compat" and settings.get("judge_url"):
-        return OpenAICompatJudge(settings["judge_url"], model, key or None)
+        from .evaluator import JUDGE_SCHEMA
+        return OpenAICompatJudge(settings["judge_url"], model, key or None,
+                                 schema=JUDGE_SCHEMA if settings.get("judge_structured_output", True) else None,
+                                 timeout=float(settings.get("judge_timeout", 60)))
     return None
 
 

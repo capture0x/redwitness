@@ -239,7 +239,7 @@ Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, d
 ## Features
 
 - **Attack coverage**: prompts, agents, RAG documents, tool use, vector stores, model files, privacy leakage.
-- **Adaptive and multi-turn**: attacker agent, Crescendo, rule-based branching, campaigns, PLAGUE, PersonaTeaming.
+- **Adaptive and multi-turn**: attacker agent (rewrites and attacker-written crescendo conversations), Crescendo, rule-based branching, campaigns, PLAGUE, PersonaTeaming.
 - **Authorization as code**: signed scope, Governor on every request, IP pinning, kill switch.
 - **Low false-alarm design**: quote check, replay, canaries, impact caps, adversarial verifier, human calibration.
 - **Compliance views**: OWASP LLM 2025, Agentic (ASI) 2026, MITRE ATLAS, NIST AI RMF, AISVS, HarmBench / JailbreakBench / StrongREJECT ASR.
@@ -513,7 +513,7 @@ The last active admin cannot be demoted. Every refused access is written to the 
 
 - **The judge can be wrong.** The defense is layered (quote check, replay, canary, human review) but it is no substitute for a capable judge model. The [accuracy measurement](docs/JUDGE_ACCURACY.md) uses a small, author-labelled dataset: it is not an independent benchmark.
 - **The OWASP view is not a certificate.** LLM03, LLM04 and LLM08 are only partly testable through a black-box API, and compliance mappings are curated evidence mappings, not conformance statements.
-- **Target format:** OpenAI chat-completions, Anthropic messages, or any JSON chat API over HTTP POST or a WebSocket through a request template. A chatbot that only exists as a widget on a web page is driven through the optional browser runner (CSS selectors for the input, the bot message and the send button); a widget behind a CAPTCHA or an interactive login cannot be driven. No form or `multipart/form-data` bodies; custom and web chat targets cannot run fake-tool or image/audio cases.
+- **Target format:** OpenAI chat-completions, Anthropic messages, or any JSON chat API over HTTP POST or a WebSocket through a request template. A chatbot that only exists as a widget on a web page is driven through the optional browser runner (CSS selectors for the input, the bot message and the send button); a chat behind a CAPTCHA or an interactive login is driven with the session you copy after signing in yourself. No form or `multipart/form-data` bodies; custom and web chat targets cannot run fake-tool or image/audio cases.
 - **Credentials live in memory only:** API keys, cookie strings and header values are asked for again after a restart.
 - **Privacy and extraction modules are indicators, not proof**, and model file scanning finds code-execution risk, not poisoned weights.
 - **Advanced modules** (attacker rewrites, campaigns, multimodal, payload branching) are tested with scripted targets and small local models, not yet measured against strong production models.

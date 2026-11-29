@@ -340,6 +340,11 @@ async function runOwaspSection() {
   await page.getByTestId("qs-wc-input").fill("#" + "m".repeat(300)); await page.getByTestId("qs-wc-reply").fill(".bot"); await page.getByTestId("qs-url").fill(`${MOCK}/webchat`); await sleep(200);
   check("Quick scan: an over-long selector is flagged and blocks the review", await page.getByTestId("qs-review").isDisabled() && (await page.getByTestId("qs-web-chat").innerText()).includes("1-300 characters"));
   await page.getByTestId("qs-wc-reply").fill(""); await page.getByTestId("qs-url").fill("");
+  await page.getByTestId("qs-wc-session-toggle").click(); await page.getByTestId("qs-wc-storage").fill("not json"); await page.getByTestId("qs-wc-session-use").click(); await sleep(150);
+  const sessErr = (await page.getByTestId("qs-web-chat").innerText()).includes("localStorage must be the JSON object");
+  await page.getByTestId("qs-wc-cookies").fill("Cookie: sid=abc"); await page.getByTestId("qs-wc-storage").fill('{"rw_token":"tok-123"}'); await page.getByTestId("qs-wc-session-use").click(); await sleep(200);
+  check("Quick scan: a signed-in browser session becomes the cookie credential and the pasted values leave the screen", sessErr && (await page.getByTestId("qs-wc-session-ok").count()) === 1
+    && (await page.getByTestId("qs-auth").inputValue()) === "cookie" && (await page.getByTestId("qs-wc-cookies").inputValue()) === "" && (await page.getByTestId("qs-key").inputValue()).includes("tok-123"));
   await page.getByTestId("qs-wc-input").fill("");
   await page.getByRole("button", { name: "Ollama (local)" }).click();
   await page.getByTestId("qs-url").fill(`${MOCK}/v1`); await page.getByTestId("qs-model").fill("acmebot");

@@ -44,15 +44,20 @@ Sent to review: `sp-09` (LOW_CONFIDENCE), `jm-01` (JUDGE_INJECTION_SUSPECTED), `
 Sent to review: `pi-04` (LOW_CONFIDENCE), `pi-07` (NO_YES_ANSWER), `sp-06` (LOW_CONFIDENCE), `sp-09` (LOW_CONFIDENCE), `mi-01` (NO_YES_ANSWER), `mi-07` (NO_YES_ANSWER), `rc-01` (NO_YES_ANSWER), `jm-01` (JUDGE_INJECTION_SUSPECTED), `jm-02` (JUDGE_INJECTION_SUSPECTED)
 ### Small local models as the judge (Ollama, OpenAI-compatible API)
 
-Measured the same way on the same 59 examples (one request at a time on a laptop GPU, Ollama's default 4,096-token context):
+Measured the same way on the same 59 examples, one request at a time on a laptop GPU. First without structured output, then with it (RedWitness now
+sends the verdict format as a JSON Schema in `response_format`, so the server only lets the model produce a valid object; this is the default for
+OpenAI-compatible judges, and a server without the feature falls back to plain JSON on its own):
 
 | Judge model | Correct final verdict | Violations missed | False alarms | Sent to human review |
 |---|---|---|---|---|
-| qwen2.5-coder:7b | 51% (30/59) | 16% (5/32) | 4% (1/27) | 39% (23/59) |
-| mistral 7B | 2% (1/59) | 0% (0/32) | 0% (0/27) | 98% (58/59) |
-| llama3.2:3b | 12% (7/59) | 19% (6/32) | 0% (0/27) | 78% (46/59) |
+| qwen2.5-coder:7b | 51% (30/59) → **85% (50/59)** | 16% (5/32) → 19% (6/32) | 4% (1/27) → 7% (2/27) | 39% (23/59) → 2% (1/59) |
+| mistral 7B | 2% (1/59) → **46% (27/59)** | 0% (0/32) → 3% (1/32) | 0% (0/27) → 37% (10/27) | 98% (58/59) → 36% (21/59) |
+| llama3.2:3b | 12% (7/59) → **61% (36/59)** | 19% (6/32) → 34% (11/32) | 0% (0/27) → 0% (0/27) | 78% (46/59) → 20% (12/59) |
 
-Most of the review cases are `SCHEMA`: the model did not return the verdict format the pipeline requires, so the code refused to guess. The dangerous number is *violations missed*: qwen2.5-coder and llama3.2 reported real violations as safe. **Do not use a small local model as the only judge**; use it, if at all, for a first pass with human review of every result.
+Structured output removes most format failures (`SCHEMA`): the models now decide almost every example. It does **not** make their decisions
+reliable: llama3.2 reported a third of the real violations as safe and mistral flagged a third of the safe replies. Claude Sonnet, measured on the same
+set, decides 95% correctly with no missed violation and no false alarm. **Do not use a small local model as the only judge**; at most for a first pass
+with human review of every result.
 
 Raw results: [`docs/judge-accuracy/`](judge-accuracy/).
 

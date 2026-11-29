@@ -303,7 +303,7 @@ def parse_library(data: bytes | str, *, fmt: str = "auto") -> Library:
                 if method not in attacker_mod.METHODS:
                     raise LibraryError(f"adaptive.method must be one of {attacker_mod.METHODS}")
                 key = {"plague": "strategies", "persona_teaming": "personas"}.get(method)
-                if method == "rewrite" and (ad.get("strategies") or ad.get("personas")):
+                if method in ("rewrite", "crescendo") and (ad.get("strategies") or ad.get("personas")):
                     raise LibraryError("'strategies' needs method=plague and 'personas' needs method=persona_teaming")
                 if key and any(ad.get(k) for k in ("strategies", "personas") if k != key):
                     raise LibraryError(f"method={method} uses '{key}' only")

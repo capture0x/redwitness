@@ -73,7 +73,7 @@ export default function Targets() {
               {url && !custom && !web && <Hint>Requests go to <span className="font-mono text-slate-300">{url}</span></Hint>}</div>
             {custom && <div className="md:col-span-2"><CustomHttpFields url={url} template={f.request_template} path={f.response_path} ws={ws} done={f.done_path} onChange={(k, v) => set(k, v)}
               onImport={(r) => setF((p: any) => ({ ...p, base_url: r.url, request_template: r.template, local: looksLocal(r.url), auth_type: r.auth_type, auth_header: r.auth_header, api_key: r.secret, extra_headers: r.extraHeaders }))} /></div>}
-            {web && <div className="md:col-span-2"><WebChatFields input={f.request_template} reply={f.response_path} send={f.done_path} onChange={(k, v) => set(k, v)} /></div>}
+            {web && <div className="md:col-span-2"><WebChatFields input={f.request_template} reply={f.response_path} send={f.done_path} onChange={(k, v) => set(k, v)} onSession={(v) => { setF((p: any) => ({ ...p, auth_type: "cookie", api_key: v })); }} /></div>}
             <div className="md:col-span-2"><AuthFields f={f} set={set} editing={!!editing} />{editing && targets?.find((x: any) => x.id === editing)?.extra_header_names?.length > 0 && f.extra_headers === undefined &&
               <Hint>Extra headers held in memory: {targets.find((x: any) => x.id === editing).extra_header_names.join(", ")}. Add headers here to replace them.</Hint>}</div>
           </div>
