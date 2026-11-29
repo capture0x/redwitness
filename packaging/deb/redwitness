@@ -25,6 +25,7 @@ Usage: redwitness [command]
   restart     stop and start again
   status      show the containers and the UI address
   logs        follow the logs (Ctrl+C to leave)
+  browser     start the browser runner for chatbots on a web page ("browser off" stops it)
   setup       change the judge key, the port or the sandbox runner
   password    show the first admin password
   update      apply the installed package version and rebuild
@@ -56,7 +57,7 @@ sync_workspace() {
   [ -d "$SHARE" ] || die "RedWitness files not found in $SHARE (reinstall the package)."
   mkdir -p "$HOME_DIR"
   if [ "$(cat "$HOME_DIR/.installed-version" 2>/dev/null)" != "$VERSION" ] || [ "${1:-}" = force ]; then
-    for d in backend frontend runner scripts; do
+    for d in backend frontend runner browser-runner scripts; do
       rm -rf "${HOME_DIR:?}/$d"
       cp -a "$SHARE/$d" "$HOME_DIR/$d"
     done
@@ -121,6 +122,11 @@ case "$cmd" in
   restart)  docker_ready; [ -e "$HOME_DIR/docker-compose.yml" ] && compose stop; start "$@" ;;
   status)   docker_ready; [ -e "$HOME_DIR/docker-compose.yml" ] || die "RedWitness was never started. Run: redwitness"; compose ps; running && echo "UI: http://localhost:$(port)" || echo "Not running. Start with: redwitness" ;;
   logs)     docker_ready; compose logs -f --tail 100 "$@" ;;
+  browser)
+    docker_ready; sync_workspace
+    [ -e "$HOME_DIR/.env" ] || die "Start RedWitness once first: redwitness"
+    if [ "${1:-}" = off ]; then compose --profile browser stop browser-runner; echo "Browser runner stopped."
+    else compose --profile browser up -d --build browser-runner && echo "Browser runner started: web page chat targets can now be scanned."; fi ;;
   setup)    sync_workspace; [ -e "$HOME_DIR/.env" ] || (cd "$HOME_DIR" && ./scripts/init-env.sh); (cd "$HOME_DIR" && ./scripts/setup-wizard.sh "$@"); echo "Apply with: redwitness restart" ;;
   password) [ -e "$HOME_DIR/.env" ] || die "No configuration yet. Run: redwitness"; echo "admin / $(grep -E '^REDWITNESS_ADMIN_PASSWORD=' "$HOME_DIR/.env" | cut -d= -f2-)   (if you changed it on the Users page, this one no longer works)" ;;
   update)   docker_ready; sync_workspace force; start; echo "$VERSION" > "$HOME_DIR/.running-version" ;;

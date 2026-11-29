@@ -38,6 +38,7 @@ export default function RunPage() {
           <Button size="sm" data-testid="client-report" disabled={r.status === "running"} onClick={() => setReportOpen(true)}><FileText className="h-4 w-4" />Client report</Button>
           <a href={`/api/runs/${id}/report.pdf`}><Button variant="secondary" size="sm"><FileDown className="h-4 w-4" />Technical PDF</Button></a>
           <a href={`/api/runs/${id}/findings.csv`}><Button variant="secondary" size="sm"><Download className="h-4 w-4" />CSV</Button></a>
+          <a href={`/api/runs/${id}/findings.sarif`} data-testid="run-sarif" title="SARIF 2.1.0 for code-scanning tools (GitHub, GitLab, Azure DevOps). Ids, titles, severities and OWASP categories only."><Button variant="secondary" size="sm"><Download className="h-4 w-4" />SARIF</Button></a>
           {r.status === "running" && can("operator") && <Button variant="danger" size="sm" onClick={() => api(`/runs/${id}/stop`, { method: "POST" })}><CircleStop className="h-4 w-4" />Stop</Button>}
         </>} />
       <ClientReportDialog open={reportOpen} onOpenChange={setReportOpen} run={r} />

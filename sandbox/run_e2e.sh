@@ -20,6 +20,8 @@ if [ "$MODE" = ollama ]; then
   python3 "$ROOT/sandbox/relay.py" outside --sock "$SOCK/ollama.sock" --target 127.0.0.1:11434 >"$WORK/relay-outside.log" 2>&1 & PIDS+=($!)
   sleep 1
 fi
+# The browser runner's one dependency (playwright-core) must be installed before the network is cut.
+[ -d "$ROOT/browser-runner/node_modules/playwright-core" ] || (cd "$ROOT/browser-runner" && npm ci --omit=dev --no-audit --no-fund >/dev/null) || { echo "npm ci in browser-runner failed"; exit 2; }
 echo "work directory: $WORK"
 unshare -rn bash "$ROOT/sandbox/inside_ns.sh" "$ROOT" "$WORK" "$MODE" "$SOCK"
 RC=$?

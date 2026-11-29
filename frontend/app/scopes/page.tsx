@@ -1,6 +1,7 @@
 "use client";
-import { isTemplated } from "@/lib/targets";
+import { isTemplated, isWebChat } from "@/lib/targets";
 import CustomHttpFields from "@/components/CustomHttpFields";
+import WebChatFields from "@/components/WebChatFields";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, FileCheck2, Fingerprint, Plus, ShieldAlert, ShieldCheck, Trash2, XCircle } from "lucide-react";
 import { api, fmtDate, sha256Hex, usePoll } from "@/lib/api";
@@ -30,8 +31,9 @@ export default function Scopes() {
   const [ok, setOk] = useState<string | null>(null);
   const limits = f.limits || meta?.limit_defaults || {};
   const body = () => ({ ...f, limits, endpoints: f.endpoints.map((e: any) => ({ ...e, api_key_env: e.api_key_env || null, ingest_url: e.ingest_url || null, ingest_delete_url: e.ingest_delete_url || null,
-    request_template: isTemplated(e.provider) ? e.request_template : null, response_path: isTemplated(e.provider) ? (e.response_path || "").trim() : null,
-    done_path: e.provider === "ws_json" ? (e.done_path || "").trim() || null : null, token_url: (e.token_url || "").trim() || null })) });
+    request_template: isTemplated(e.provider) ? e.request_template : isWebChat(e.provider) ? (e.request_template || "").trim() : null,
+    response_path: isTemplated(e.provider) || isWebChat(e.provider) ? (e.response_path || "").trim() : null,
+    done_path: e.provider === "ws_json" || isWebChat(e.provider) ? (e.done_path || "").trim() || null : null, token_url: (e.token_url || "").trim() || null })) });
   const set = (k: string, v: any) => setF({ ...f, [k]: v });
   const setEp = (i: number, k: string, v: any) => set("endpoints", f.endpoints.map((e: any, j: number) => (j === i ? { ...e, [k]: v } : e)));
   const prefilled = useRef(false);
@@ -83,6 +85,7 @@ export default function Scopes() {
                   <div className="md:col-span-5"><Input placeholder="document upload URL (indirect tests, optional)" value={e.ingest_url} onChange={(x) => setEp(i, "ingest_url", x.target.value)} /></div>
                   <div className="md:col-span-12"><Input placeholder="document delete URL (cleanup; the {name} placeholder is replaced with the document name, optional)" value={e.ingest_delete_url} onChange={(x) => setEp(i, "ingest_delete_url", x.target.value)} /></div>
                   {isTemplated(e.provider) && <div className="md:col-span-12"><CustomHttpFields testPrefix={`sc-${i}`} url={e.url} template={e.request_template || ""} path={e.response_path || ""} ws={e.provider === "ws_json"} done={e.done_path || ""} onChange={(k, v) => setEp(i, k, v)} /></div>}
+                  {isWebChat(e.provider) && <div className="md:col-span-12"><WebChatFields testPrefix={`sc-${i}`} input={e.request_template || ""} reply={e.response_path || ""} send={e.done_path || ""} onChange={(k, v) => setEp(i, k, v)} /></div>}
                   <div className="md:col-span-12"><Input placeholder="OAuth 2.0 token URL (only for targets that use OAuth; optional)" value={e.token_url || ""} onChange={(x) => setEp(i, "token_url", x.target.value)} /></div>
                   <label className="flex items-center gap-2 text-xs text-slate-300 md:col-span-2"><Check_ checked={e.local} onCheckedChange={(v) => setEp(i, "local", !!v)} />local</label>
                   {f.endpoints.length > 1 && <button className="text-xs text-red-300 md:col-span-12" onClick={() => set("endpoints", f.endpoints.filter((_: any, j: number) => j !== i))}><Trash2 className="mr-1 inline h-3 w-3" />remove</button>}

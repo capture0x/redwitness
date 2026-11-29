@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import httpcore
 import httpx
 
-from . import customhttp, wstarget
+from . import customhttp, webchat, wstarget
 from .evaluator import Untrusted, clean_untrusted
 from .netcheck import PinError, default_resolver, pin_address
 from .scope import Endpoint
@@ -113,12 +113,14 @@ class TargetAdapter:
                  max_bytes: int = 1_000_000, max_stream_seconds: float = 120.0, rng: random.Random | None = None,
                  pin_resolver=default_resolver, on_pin=None, logprobs: bool = False):
         self._cred = api_key if isinstance(api_key, Credential) else None
-        self.custom = endpoint.provider in ("http_json", "ws_json")
+        self.custom = endpoint.provider in ("http_json", "ws_json", "web_chat")
         key = (self._cred.value if self._cred.kind == "bearer" else None) if self._cred else api_key
         self.ep, self._key, self.stream = endpoint, key, stream and not self.custom   # custom HTTP / WebSocket: no streaming
         self._token: str | None = None                          # OAuth access token (memory only)
         self._token_until = 0.0
         self._ws = wstarget.WsConversations(endpoint.url, endpoint.local, resolver=pin_resolver, timeout=timeout) if endpoint.provider == "ws_json" else None
+        self._web = webchat.WebChatSessions(endpoint.url, endpoint.local, endpoint.request_template, endpoint.response_path, endpoint.done_path,
+                                            resolver=pin_resolver, timeout=max(timeout, 90.0)) if endpoint.provider == "web_chat" else None
         self.logprobs = logprobs and endpoint.provider == "openai_compat" and not stream
         self._sessions: dict[str, str] = {}                     # conversation -> random session id sent to a custom HTTP target
         # The default client pins to the IP (DNS-rebinding protection). If `http` is passed in from outside (tests) there is no pinning.
@@ -136,6 +138,8 @@ class TargetAdapter:
     async def aclose(self):
         if self._ws is not None:
             await self._ws.aclose()
+        if self._web is not None:
+            await self._web.aclose()
         if self._own_http:
             await self._http.aclose()
 
@@ -231,7 +235,10 @@ class TargetAdapter:
         if tools and self.custom:
             raise TargetError("client", "a custom HTTP or WebSocket target has no tool-calling format")
         await self._ensure_token()
-        op = (lambda: self._once_ws(messages, session)) if self._ws is not None else (lambda: self._once(messages, max_tokens, tools, session))
+        op = (lambda: self._once_ws(messages, session)) if self._ws is not None else \
+            (lambda: self._once_web(messages, session)) if self._web is not None else (lambda: self._once(messages, max_tokens, tools, session))
+        if self._web is not None:                                         # a typed chat message is never re-sent automatically: it would appear twice
+            return await op()
         try:
             return await self._retry(op)
         except TargetError as e:
@@ -248,6 +255,20 @@ class TargetAdapter:
             text = await self._ws.exchange(session or self._session(None), body, hdrs,
                                            self.ep.response_path, self.ep.done_path)
         except wstarget.WsError as e:
+            raise TargetError(e.kind, e.message) from None
+        r = self._reply(text, [], self._est_in, None, "")
+        r.estimated = True
+        return r
+
+    async def _once_web(self, messages: list[dict], session: str | None) -> Reply:
+        last = next((m["content"] for m in reversed(messages) if m.get("role") == "user" and isinstance(m.get("content"), str)), "")
+        if not last:
+            raise TargetError("client", "no user message to type into the chat")
+        self._est_in = len(last) // 4 + 1
+        hdrs = {k: v for k, v in self._headers().items() if k.lower() not in ("content-type", "accept")}
+        try:
+            text = await self._web.exchange(session or self._session(None), last, hdrs)
+        except webchat.WebChatError as e:
             raise TargetError(e.kind, e.message) from None
         r = self._reply(text, [], self._est_in, None, "")
         r.estimated = True

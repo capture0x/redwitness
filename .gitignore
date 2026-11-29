@@ -20,3 +20,4 @@ frontend/tsconfig.tsbuildinfo
 
 # Built packages
 dist/
+browser-runner/node_modules/

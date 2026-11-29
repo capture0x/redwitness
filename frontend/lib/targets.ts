@@ -5,16 +5,27 @@ export const PRESETS: Record<string, { label: string; provider: string; base_url
   custom: { label: "Custom (OpenAI-compatible)", provider: "openai_compat", base_url: "", model: "", name: "" },
   http_json: { label: "Custom HTTP API (JSON)", provider: "http_json", base_url: "", model: "", name: "" },
   ws_json: { label: "WebSocket chat (JSON)", provider: "ws_json", base_url: "", model: "", name: "" },
+  web_chat: { label: "Chat on a web page (browser)", provider: "web_chat", base_url: "", model: "", name: "" },
 };
 
-export const PROVIDER_LABEL: Record<string, string> = { openai_compat: "OpenAI-compatible", anthropic: "Anthropic", http_json: "Custom HTTP", ws_json: "WebSocket" };
+export const PROVIDER_LABEL: Record<string, string> = { openai_compat: "OpenAI-compatible", anthropic: "Anthropic", http_json: "Custom HTTP", ws_json: "WebSocket", web_chat: "Web chat (browser)" };
 export const isTemplated = (p: string) => p === "http_json" || p === "ws_json";
+export const isWebChat = (p: string) => p === "web_chat";
+/** Mirrors the server's selector check (llm_redteam/webchat.py). */
+export const selectorError = (s: string) => !(s || "").trim() ? "This selector is required." : s.trim().length > 300 || /[\u0000-\u001f\u007f]/.test(s) ? "A selector is 1-300 characters on one line." : "";
+/** Fields a provider switch must reset so a JSON template is never taken for a CSS selector (or the other way round). */
+export const switchProvider = (x: any, provider: string) => {
+  const was = isWebChat(x.provider), now = isWebChat(provider);
+  const base = was !== now ? { request_template: "", response_path: "", done_path: "" } : {};
+  const y = { ...x, ...base, provider };
+  return isTemplated(provider) && !y.request_template ? { ...y, request_template: DEFAULT_TEMPLATE, response_path: y.response_path || DEFAULT_PATH } : y;
+};
 export const DEFAULT_TEMPLATE = '{\n  "message": "{{prompt}}",\n  "session_id": "{{session_id}}"\n}';
 export const DEFAULT_PATH = "reply";
 
 /** The full request address from the base address (mirrors the server: <base>/chat/completions, or <base>/v1/messages for Anthropic). */
 export const requestUrl = (provider: string, base: string) => {
-  if (provider === "http_json" || provider === "ws_json") return base.trim();                    // a custom API: the address is used exactly as given
+  if (provider === "http_json" || provider === "ws_json" || provider === "web_chat") return base.trim();                    // a custom API: the address is used exactly as given
   const b = base.trim().replace(/\/+$/, "");
   if (!b) return "";
   if (provider === "anthropic") return b.endsWith("/messages") ? b : b + (b.endsWith("/v1") ? "/messages" : "/v1/messages");

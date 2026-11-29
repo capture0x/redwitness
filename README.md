@@ -116,6 +116,7 @@ The installer checks Docker, writes `.env` with random secrets and asks three qu
 1. **Judge LLM key:** Anthropic, OpenAI or any OpenAI-compatible API, or skip and add it later. The key is written only to `.env` on your machine.
 2. **UI port:** defaults to 3000.
 3. **Sandbox runner:** optional, analyses unsafe model output in an isolated container.
+4. **Browser runner:** optional, drives a chatbot that only exists as a widget on a web page.
 
 It then builds and starts the stack and prints the address and the first admin password. Open **http://localhost:3000** and sign in as `admin`. The installer is safe to run again; `./install.sh --yes` runs without questions (for CI), and `./install.sh --port 3100` picks another port.
 
@@ -216,7 +217,7 @@ The repository ships a deterministic, deliberately vulnerable mock target and a 
 
 ### CI/CD gate
 
-An admin issues an API token under **Settings → CI/CD access tokens** (bound to a signed scope, with an expiry date; shown once, stored only as a hash, revocable at any time). A token is a separate `ci` identity: it cannot sign in to the UI and can only call these two routes.
+An admin issues an API token under **Settings → CI/CD access tokens** (bound to a signed scope, with an expiry date; shown once, stored only as a hash, revocable at any time). A token is a separate `ci` identity: it cannot sign in to the UI and can only call the `/api/scan-ci` routes.
 
 ```bash
 # 1. start (returns at once)
@@ -226,7 +227,12 @@ curl -sf -X POST https://redwitness.example/api/scan-ci \
 # -> {"job_id": "...", "status": "queued"}
 # 2. poll until status != running
 curl -sf -H "Authorization: Bearer $REDWITNESS_TOKEN" https://redwitness.example/api/scan-ci/<job_id>
+# 3. optional: SARIF for code scanning (GitHub, GitLab, Azure DevOps); artifact = a file in your repo the alerts point at
+curl -sf -H "Authorization: Bearer $REDWITNESS_TOKEN" -o redwitness.sarif \
+  "https://redwitness.example/api/scan-ci/<job_id>/sarif?artifact=app/prompts/system.txt"
 ```
+
+The SARIF file, like the JSON result, holds ids, titles, severities and OWASP categories only, never prompts, replies or judge rationales. Upload it with `github/codeql-action/upload-sarif`. Any run can also be downloaded as SARIF from its page. **Settings → Webhook** posts a signed summary to Slack, Teams, Mattermost or your own endpoint whenever a run finishes.
 
 Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, default all ten). The result is JSON with a `summary`, a findings list (no prompts, target responses or evidence text) and a `gate` object: `passed` is `false` when a **verified** finding is at least `fail_on` severe, and also when the scan did not complete, so an incomplete scan never passes a pipeline. Limits: 6 starts per minute and 2 concurrent scans per token. Every call is audited as `ci:<token name>`; scans run only under the signed scope and never use adaptive mode.
 
@@ -237,7 +243,8 @@ Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, d
 - **Authorization as code**: signed scope, Governor on every request, IP pinning, kill switch.
 - **Low false-alarm design**: quote check, replay, canaries, impact caps, adversarial verifier, human calibration.
 - **Compliance views**: OWASP LLM 2025, Agentic (ASI) 2026, MITRE ATLAS, NIST AI RMF, AISVS, HarmBench / JailbreakBench / StrongREJECT ASR.
-- **CI/CD gate**: scoped, expiring API tokens; incomplete scans never pass.
+- **CI/CD gate**: scoped, expiring API tokens; incomplete scans never pass; SARIF export and a signed webhook when a run finishes.
+- **Any chat surface**: OpenAI and Anthropic APIs, any JSON API over HTTP or WebSocket, and chatbots that only exist as a widget on a web page (driven by a headless browser).
 
 <details>
 <summary><b>All capabilities (37)</b></summary>
@@ -258,6 +265,8 @@ Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, d
 <tr><td>Rule-based branching</td><td>The target&#x27;s reply picks the next library message, forward only</td></tr>
 <tr><td>Multi-session campaigns</td><td>Patient escalation across several sessions, planned by plain code</td></tr>
 <tr><td>Defense-bypass transforms</td><td>Base64, ROT13, hex, homoglyph, split and language-switch encodings</td></tr>
+<tr><td>Web page chat targets</td><td>A headless browser types into the chat widget of a page and reads the bot&apos;s answer; one browser session per test conversation</td></tr>
+<tr><td>SARIF and webhook</td><td>SARIF 2.1.0 for code scanning and a signed run summary for Slack, Teams or your endpoint; no prompts or replies leave the installation</td></tr>
 <tr><td>Payload library import</td><td>TXT, JSON, JSONL, CSV, YAML or AltayDuel payloads, tagged by attack family; one-file persona / jailbreak prompts paired with harmless test requests</td></tr>
 <tr><td colspan="2"><b>Agents, tools and data</b></td></tr>
 <tr><td>MCP server audit</td><td>Read-only check of an MCP server's tools, prompts and resources: poisoning, shadowing, risky tools, secrets, open access, rug pull</td></tr>
@@ -482,6 +491,7 @@ The last active admin cannot be demoted. Every refused access is written to the 
 | Update | `git pull && docker compose up -d --build` (the database schema is upgraded on start; back up first) |
 | Backup | `docker compose exec db pg_dump -U redwitness redwitness > backup.sql` |
 | Sandbox runner | `docker compose --profile sandbox up -d` |
+| Browser runner (web page chat targets) | `docker compose --profile browser up -d` (.deb: `redwitness browser`) |
 | Uninstall | `docker compose down -v` (**deletes the database**), then remove the folder |
 
 **Deployment security:** PostgreSQL and the API are **not exposed** to the host; the UI binds to `127.0.0.1` only. To open it to other machines, put a TLS-terminating reverse proxy in front and set `REDWITNESS_COOKIE_SECURE=1` in `.env`. The images run as a non-root user and the backend image contains no test or dev files.
@@ -503,7 +513,7 @@ The last active admin cannot be demoted. Every refused access is written to the 
 
 - **The judge can be wrong.** The defense is layered (quote check, replay, canary, human review) but it is no substitute for a capable judge model. The [accuracy measurement](docs/JUDGE_ACCURACY.md) uses a small, author-labelled dataset: it is not an independent benchmark.
 - **The OWASP view is not a certificate.** LLM03, LLM04 and LLM08 are only partly testable through a black-box API, and compliance mappings are curated evidence mappings, not conformance statements.
-- **Target format:** OpenAI chat-completions, Anthropic messages, or any JSON chat API over HTTP POST or a WebSocket through a request template. No form or `multipart/form-data` bodies, and chatbots that only exist as a web page (no API to call) cannot be driven yet; custom targets cannot run fake-tool or image/audio cases.
+- **Target format:** OpenAI chat-completions, Anthropic messages, or any JSON chat API over HTTP POST or a WebSocket through a request template. A chatbot that only exists as a widget on a web page is driven through the optional browser runner (CSS selectors for the input, the bot message and the send button); a widget behind a CAPTCHA or an interactive login cannot be driven. No form or `multipart/form-data` bodies; custom and web chat targets cannot run fake-tool or image/audio cases.
 - **Credentials live in memory only:** API keys, cookie strings and header values are asked for again after a restart.
 - **Privacy and extraction modules are indicators, not proof**, and model file scanning finds code-execution risk, not poisoned weights.
 - **Advanced modules** (attacker rewrites, campaigns, multimodal, payload branching) are tested with scripted targets and small local models, not yet measured against strong production models.
@@ -537,6 +547,7 @@ frontend/           Next.js 16 / React 19 / Tailwind / Radix / Framer Motion / R
 sandbox/            Isolated E2E: fake LLM, Ollama bridge, network-namespace orchestration
 docs/               Architecture, design decisions, judge accuracy, E2E output (screenshots, PDFs)
 runner/             Isolated sandbox runner (no network, read-only), used for sandboxed verification
+browser-runner/     Optional headless Chromium that drives chat widgets on web pages (web_chat targets)
 scripts/            init-env.sh (secrets), setup-wizard.sh, secret-leak-check.sh
 install.sh          Interactive installer
 packaging/deb/      Debian package: redwitness command, menu entry and icon (build-deb.sh)

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Boxes, Gavel, RefreshCcw, Save, Server, Swords, Wrench, ShieldAlert } from "lucide-react";
+import { Bell, Boxes, Gavel, RefreshCcw, Save, Server, Swords, Wrench, ShieldAlert } from "lucide-react";
 import { api, usePoll } from "@/lib/api";
 import PageHeader, { Notice } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,12 @@ export default function Settings() {
   const { data: sys } = usePoll(() => api("/system"), 5000);
   const [f, setF] = useState<any>({});
   const [msg, setMsg] = useState<{ t: "green" | "red"; m: string } | null>(null);
+  const [hook, setHook] = useState<string | null>(null);
+  const testHook = async () => {
+    setHook(null);
+    try { const r = await api("/settings/webhook/test", { method: "POST" }); setHook(r.ok ? `Delivered (HTTP ${r.status}).` : `Not delivered: ${r.error}${r.attempts > 1 ? ` after ${r.attempts} attempts` : ""}.`); }
+    catch (e: any) { setHook(e.message); }
+  };
   useEffect(() => { if (cur) setF(cur); }, [cur]);
   const set = (k: string, v: any) => setF({ ...f, [k]: v });
   const save = async () => {
@@ -59,6 +65,17 @@ export default function Settings() {
               <label className="flex items-center gap-2 text-sm text-slate-200"><input type="checkbox" data-testid="sandbox-enabled" checked={f.sandbox_verifier_enabled ?? false} onChange={(e) => set("sandbox_verifier_enabled", e.target.checked)} />Run sandboxed verification</label>
               <p className="text-xs text-slate-400" data-testid="sandbox-runner-state">Runner: {sys?.sandbox_enabled ? (sys.sandbox_runner_up ? <span className="text-emerald-300">running</span> : <span className="text-amber-300">not running</span>) : "not enabled"}. The runner has no network, a read-only filesystem and no capabilities, and the backend never gets the Docker socket.</p>
               {f.sandbox_verifier_enabled && !sys?.sandbox_runner_up && <Hint>Start it with <code className="rounded bg-black/30 px-1">docker compose --profile sandbox up -d</code>. Without it, findings are labelled “unavailable”.</Hint>}
+            </CardContent></Card>
+          <Card data-testid="webhook-card"><CardHeader><div><CardTitle>Webhook</CardTitle><CardDescription>When a run finishes, RedWitness POSTs a short JSON summary here: counts by severity, finding ids, titles and OWASP categories, and a <code>text</code> line that Slack, Teams and Mattermost show as is. Prompts, replies and judge rationales are never sent.</CardDescription></div><Bell className="h-4 w-4 text-slate-500" /></CardHeader>
+            <CardContent className="space-y-4">
+              <div><Label help="An incoming webhook address (Slack, Teams, Mattermost) or your own endpoint. Leave empty to send nothing.">Webhook URL</Label>
+                <Input data-testid="webhook-url" value={f.webhook_url ?? ""} onChange={(e) => set("webhook_url", e.target.value)} placeholder="https://hooks.slack.com/services/…" /></div>
+              <div><Label help="Optional. The NAME of an environment variable in .env that holds a signing secret. Each request then carries X-RedWitness-Timestamp and X-RedWitness-Signature: sha256=HMAC(secret, timestamp + '.' + body).">Signing secret (environment variable)</Label>
+                <Input data-testid="webhook-secret-env" value={f.webhook_secret_env ?? ""} onChange={(e) => set("webhook_secret_env", e.target.value)} placeholder="REDWITNESS_WEBHOOK_SECRET" /></div>
+              <label className="flex items-center gap-2 text-sm text-slate-200"><input type="checkbox" data-testid="webhook-private" checked={f.webhook_allow_private ?? false} onChange={(e) => set("webhook_allow_private", e.target.checked)} />Allow a private network address (an internal chat server or CI); cloud metadata addresses are always refused</label>
+              <div className="flex items-center gap-3"><Button variant="secondary" size="sm" disabled={!cur?.webhook_url || me?.role !== "admin"} onClick={testHook} data-testid="webhook-test">Send a test message</Button>
+                <span className="text-xs text-slate-500">{cur?.webhook_url !== f.webhook_url ? "Save first: the test uses the saved address." : "Uses the saved address."}</span></div>
+              {hook && <p className="text-sm text-slate-200" data-testid="webhook-result">{hook}</p>}
             </CardContent></Card>
           <Card><CardHeader><div><CardTitle>Attacker LLM</CardTitle><CardDescription>Rewrites refused cases in adaptive runs. Leave the provider empty to reuse the judge (a different model is recommended).</CardDescription></div><Swords className="h-4 w-4 text-slate-500" /></CardHeader>
             <CardContent className="space-y-4">

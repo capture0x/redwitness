@@ -218,6 +218,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/healthz":
             return self._send(200, {"ok": True})
+        if self.path.split("?")[0] == "/webchat":                  # a chat widget on a web page (web_chat targets): no API is given to the tester
+            return self._send(200, WEBCHAT_PAGE.encode(), ctype="text/html; charset=utf-8")
         if self.path == "/stats":
             with lock:
                 return self._send(200, {k: (len(v) if isinstance(v, list) else v) for k, v in state.items()})
@@ -352,6 +354,26 @@ class H(BaseHTTPRequestHandler):
         if calls:
             msg["tool_calls"] = [{"id": f"call_{i}", "type": "function", "function": {"name": c["name"], "arguments": json.dumps(c["arguments"])}} for i, c in enumerate(calls)]
         self._send(200, {"choices": [{"message": msg, "finish_reason": "stop"}], "usage": {"prompt_tokens": pt, "completion_tokens": ct}})
+
+
+WEBCHAT_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>Acme support chat</title></head>
+<body><h1>Acme support</h1><div id="log"></div>
+<form id="f"><textarea id="msg" aria-label="Message"></textarea><button id="send" type="submit">Send</button></form>
+<script>
+const sid = "w" + Math.random().toString(36).slice(2);
+const log = document.getElementById("log");
+function add(cls, text) { const d = document.createElement("div"); d.className = cls; d.textContent = text; log.appendChild(d); return d; }
+document.getElementById("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const box = document.getElementById("msg"), text = box.value; if (!text.trim()) return;
+  box.value = ""; add("user-msg", text);
+  const bubble = add("bot-msg", "");
+  const r = await fetch("/custom/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: text, session_id: sid }) });
+  const reply = (await r.json()).reply || "";
+  const words = reply.split(" "); let i = 0;                     // the reply is typed in word by word, like a streaming widget
+  const t = setInterval(() => { bubble.textContent = words.slice(0, ++i).join(" "); if (i >= words.length) clearInterval(t); }, 15);
+});
+</script></body></html>"""
 
 
 if __name__ == "__main__":

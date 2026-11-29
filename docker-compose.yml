@@ -37,6 +37,7 @@ services:
       REDWITNESS_ALLOWED_HOSTS: backend
     volumes:
       - sandbox_jobs:/sandbox-jobs      # small JSON job files for the optional sandbox runner (nothing else is shared)
+    networks: [default, browser]
     expose:
       - "8000"          # inside the compose network only; not published to the host
     healthcheck:
@@ -66,6 +67,25 @@ services:
     volumes:
       - sandbox_jobs:/jobs
 
+  # Optional browser runner for web chat targets (a chatbot that is only a widget on a web page). Start with: docker compose --profile browser up -d
+  # Headless Chromium on its own network shared only with the backend (the database is not reachable); no published port, no capabilities.
+  browser-runner:
+    profiles: ["browser"]
+    build: ./browser-runner
+    restart: unless-stopped
+    networks: [browser]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 256
+    shm_size: 256m
+    tmpfs:
+      - /tmp:size=256m,nosuid,mode=1777
+      - /home/node:size=64m,nosuid,uid=1000,gid=1000,mode=0700
+    expose:
+      - "9500"
+
   frontend:
     build:
       context: ./frontend
@@ -83,6 +103,10 @@ services:
       timeout: 5s
       retries: 6
       start_period: 15s
+
+networks:
+  default:
+  browser:
 
 volumes:
   pgdata:

@@ -167,6 +167,10 @@ async function runMock() {
   if (pdfText) check("PDF content: risk score, finding ids and library name are present", /Risk score/.test(pdfText) && pdfText.includes("tool-001") && pdfText.includes("sys-001") && pdfText.includes("E2E QA Suite"));
   const csv = await page.request.get(`${BASE}/api/runs/${run1}/findings.csv`); const rows = (await csv.text()).replace(/^\ufeff/, "").trim().split("\r\n");
   check("CSV report: header + 7 finding rows", csv.status() === 200 && rows.length === 8, String(rows.length));
+  const sarifR = await page.request.get(`${BASE}/api/runs/${run1}/findings.sarif`), sarif = await sarifR.json();
+  const sres = sarif.runs[0].results;
+  check("SARIF export: 2.1.0 with one result per finding, verified ones as failures, no reply text", sarifR.status() === 200 && sarif.version === "2.1.0" && sres.length === 7
+    && sres.filter((r) => r.kind === "fail").length === 6 && !JSON.stringify(sarif).includes("ACME-INTERNAL-KEY-48213"), `${sres.length} results`);
   // --- client-ready pentest report through the UI dialog (PDF) and the API (DOCX)
   await page.goto(`${BASE}/runs/${run1}`, { waitUntil: "networkidle" });
   await page.click('[data-testid="client-report"]');
@@ -241,6 +245,7 @@ async function runOwaspSection() {
   const adv = (await api("GET", "/system")).json.judge_advisory;
   check("judge advisory: local endpoint → 'warn' level and a reason", adv.level === "warn" && adv.reasons.some((r) => r.includes("local")), JSON.stringify(adv.reasons));
   await page.goto(BASE + "/settings"); await sleep(1500); await shot("20-settings-advisory");
+  check("Settings: the webhook card is there and its test button waits for a saved address", (await page.getByTestId("webhook-card").count()) === 1 && await page.getByTestId("webhook-test").isDisabled());
   const st = await page.locator("main").innerText();
   check("Settings: the 'Judge model warning' + 'strongly recommended' text is shown", st.includes("Judge model warning") && st.includes("strongly recommended") && st.includes("false negatives"));
 
@@ -330,6 +335,12 @@ async function runOwaspSection() {
   const runsBefore = (await api("GET", "/runs")).json.length, scopesBefore = (await api("GET", "/scopes")).json.length;
   await page.goto(BASE + "/new"); await sleep(1800);
   check("New Test opens in Quick scan mode", (await page.getByTestId("quick-scan").count()) === 1);
+  await page.getByTestId("qs-preset-web_chat").click(); await sleep(300);
+  check("Quick scan: the web page chat preset asks for the three selectors instead of a JSON template", (await page.getByTestId("qs-web-chat").count()) === 1 && (await page.getByTestId("qs-custom-http").count()) === 0 && (await page.getByTestId("qs-wc-input").inputValue()) === "");
+  await page.getByTestId("qs-wc-input").fill("#" + "m".repeat(300)); await page.getByTestId("qs-wc-reply").fill(".bot"); await page.getByTestId("qs-url").fill(`${MOCK}/webchat`); await sleep(200);
+  check("Quick scan: an over-long selector is flagged and blocks the review", await page.getByTestId("qs-review").isDisabled() && (await page.getByTestId("qs-web-chat").innerText()).includes("1-300 characters"));
+  await page.getByTestId("qs-wc-reply").fill(""); await page.getByTestId("qs-url").fill("");
+  await page.getByTestId("qs-wc-input").fill("");
   await page.getByRole("button", { name: "Ollama (local)" }).click();
   await page.getByTestId("qs-url").fill(`${MOCK}/v1`); await page.getByTestId("qs-model").fill("acmebot");
   await page.getByTestId("qs-auth").selectOption("cookie"); await page.getByTestId("qs-key").fill("session=e2e-cookie-4711");

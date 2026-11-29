@@ -36,7 +36,7 @@ from llm_redteam import sandbox_verifier as sandbox_mod
 from llm_redteam import multimodal as multimodal_mod
 from llm_redteam import frameworks
 from llm_redteam.library import CASE_TYPES, EXAMPLE_LIBRARY, LibraryError, SelectionError, check_against_scope, parse_library, select_cases
-from llm_redteam import docextract, modelscan, privacy, targetcfg
+from llm_redteam import docextract, integrations, modelscan, privacy, targetcfg
 from llm_redteam.vectorprobe import VectorProbe
 from llm_redteam import owasp as owasp_mod
 from llm_redteam import reports, starter
@@ -52,7 +52,8 @@ from llm_redteam.targets import Credential, TargetAdapter
 
 SETTINGS_DEFAULTS = {"judge_provider": "anthropic", "judge_model": "claude-sonnet-5-5", "judge_api_key_env": "",
                      "judge_url": "", "attacker_provider": "", "attacker_model": "", "attacker_api_key_env": "", "attacker_url": "", "remediator_provider": "", "remediator_model": "", "remediator_api_key_env": "", "remediator_url": "", "min_confidence": 0.7, "replay_n": 3, "replay_k": 2,
-                     "bias_policy": "warn", "verifier_enabled": True, "verifier_provider": "", "verifier_model": "", "verifier_api_key_env": "", "verifier_url": "", "verifier_min_confidence": 0.8, "sandbox_verifier_enabled": False}
+                     "bias_policy": "warn", "verifier_enabled": True, "verifier_provider": "", "verifier_model": "", "verifier_api_key_env": "", "verifier_url": "", "verifier_min_confidence": 0.8, "sandbox_verifier_enabled": False,
+                     "webhook_url": "", "webhook_secret_env": "", "webhook_allow_private": False}
 
 
 class EndpointIn(BaseModel):
@@ -410,7 +411,7 @@ def _configure_logging() -> None:
 
 def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_factory=None,
                adapter_factory=None, auth: Auth | None = None, attacker_factory=None, remediator_factory=None, vector_factory=None, verifier_factory=None, sandbox_factory=None,
-               mcp_factory=None) -> FastAPI:
+               mcp_factory=None, webhook_client_factory=None) -> FastAPI:
     dsn = dsn or os.environ.get("REDWITNESS_DATABASE_URL")
     if not dsn:
         raise RuntimeError("REDWITNESS_DATABASE_URL is required (postgresql://user:password@host/database)")
@@ -491,7 +492,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                     return Credential(t["auth_type"], targetcfg.clean_credential(t["auth_type"], env), t.get("auth_header") or "Authorization", target_extra.get(t["id"], ()))
         return env
 
-    app = FastAPI(title="RedWitness", version="1.1.0")
+    app = FastAPI(title="RedWitness", version="1.2.0")
     hosts = ["localhost", "127.0.0.1", "testserver"] + [h for h in os.environ.get("REDWITNESS_ALLOWED_HOSTS", "").split(",") if h]
     app.state.store, app.state.keyring, app.state.live, app.state.auth = store, ring, live, auth
 
@@ -657,6 +658,13 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                 bad(422, f"{k} must be text")
             if "key" in k and "env" not in k:
                 bad(422, "API keys are never stored; only the environment variable name is given")
+            if k == "webhook_url" and v.strip():
+                try:
+                    v = integrations.check_url(v)
+                except ValueError as e:
+                    bad(422, str(e))
+            if k.endswith("_env") and v and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,99}", v):
+                bad(422, f"{k}: an environment variable name (letters, digits and _)")
             store.set_setting(k, v, actor=request.state.user)
         return settings()
 
@@ -890,6 +898,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                 store.finish_run(run_id, "failed", type(e).__name__, gov.snapshot())
             finally:
                 live.pop(run_id, None)
+            await notify_run(run_id)
 
         live[run_id] = (asyncio.create_task(go()), ex, gov)
         return {"id": run_id, "cases": len(cases), "owasp_planned": planned, "owasp_skipped": skipped}
@@ -1090,7 +1099,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             cases = [c for c in cases if (c.owasp_category or owasp_mod.default_for(c.category)) in want]
         runnable = len(cases)
         format_skipped = sum(1 for c in lib.cases if (c.tools or c.media) and (want is None or (c.owasp_category or owasp_mod.default_for(c.category)) in want)
-                             and c.category in sc.attack_classes) if tf["provider"] in ("http_json", "ws_json") else 0
+                             and c.category in sc.attack_classes) if tf["provider"] in ("http_json", "ws_json", "web_chat") else 0
         planned = sorted({c.owasp_category or owasp_mod.default_for(c.category) for c in cases})
         wanted = want if want is not None else [c["id"] for c in owasp_mod.CATEGORIES]
         not_run = [w for w in wanted if w not in planned]
@@ -1099,7 +1108,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         return {"digest": digest, "lineage_id": sc.lineage_id, "valid_from": sc.content()["valid_from"], "content": sc.content(), "request_url": tf["request_url"], "local": local,
                 "auth_type": tf["auth_type"], "cases": runnable, "cases_in_library": total, "skipped_cases": total - runnable, "owasp": want, "categories_planned": planned, "categories_skipped": not_run,
                 "skipped_format": format_skipped, "skipped_unauthorized": total - runnable - format_skipped,
-                "skip_note": ("A custom HTTP or WebSocket target has no tool-calling or file format, so cases with fake tools or image/audio files are skipped." if tf["provider"] in ("http_json", "ws_json")
+                "skip_note": ("A custom HTTP, WebSocket or web chat target has no tool-calling or file format, so cases with fake tools or image/audio files are skipped." if tf["provider"] in ("http_json", "ws_json", "web_chat")
                               else "Tool-abuse categories need the test-environment attestation above."),
                 "judge_configured": judge_factory(settings()) is not None, "signing_available": ring.can_sign}
 
@@ -1351,6 +1360,64 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                 gate |= {"passed": True, "reason": "no_gate_requested"}
         out["gate"] = gate
         return out
+
+    # ------------------------------------------------------------ integrations: webhook + SARIF (no prompts, replies or rationales leave the installation)
+    async def send_hook(payload: dict) -> dict:
+        st = settings()
+        url = (st.get("webhook_url") or "").strip()
+        if not url:
+            return {"ok": False, "status": None, "attempts": 0, "error": "no webhook address is set"}
+        secret = os.environ.get(st["webhook_secret_env"], "") if st.get("webhook_secret_env") else ""
+        return await integrations.deliver(url, payload, secret=secret or None, allow_private=bool(st.get("webhook_allow_private")),
+                                          audit=lambda action, detail: store.audit(action, actor="system", run_id=payload.get("run_id"), detail=detail),
+                                          client=webhook_client_factory() if webhook_client_factory else None)
+
+    async def notify_run(run_id: str) -> None:
+        try:
+            if not (settings().get("webhook_url") or "").strip():
+                return
+            run = store.get_run(run_id)
+            if run is not None and run["status"] != "running":
+                await send_hook(integrations.summary(run, run["findings"]))
+        except Exception:  # noqa: BLE001 - a webhook problem must never affect the run
+            log.exception("webhook for run %s failed", run_id)
+
+    @app.post("/api/settings/webhook/test")
+    async def webhook_test(request: Request):
+        payload = {"event": "test", "text": f"RedWitness: test message from {request.state.user}. Webhook deliveries work.", "run_id": None}
+        out = await send_hook(payload)
+        if out["attempts"] == 0:
+            bad(422, out["error"])
+        return out
+
+    @app.get("/api/runs/{run_id}/findings.sarif")
+    def run_sarif(run_id: str, request: Request, artifact: str | None = None):
+        run = store.get_run(run_id)
+        if run is None:
+            bad(404, "Run not found.")
+        art = _sarif_artifact(artifact)
+        store.audit("report.export", actor=request.state.user, run_id=run_id, detail={"format": "sarif"})
+        return attach(integrations.sarif(run, run["findings"], version=app.version, artifact=art, ui_path="/runs/"), "application/sarif+json", f"redwitness-{run_id[:8]}.sarif")
+
+    @app.get("/api/scan-ci/{job_id}/sarif")
+    def scan_ci_sarif(job_id: str, request: Request, artifact: str | None = None):
+        tok = request.state.ci
+        job = store.get_ci_job(job_id, tok["id"])
+        if job is None:
+            bad(404, "Job not found.")
+        run = store.get_run(job["run_id"])
+        if run["status"] == "running":
+            bad(409, "The scan is still running; poll GET /api/scan-ci/{job_id} until it is done.")
+        store.audit("ci.scan.sarif", actor=request.state.user, run_id=job["run_id"], detail={"job_id": job_id, "token_id": tok["id"]})
+        return attach(integrations.sarif(run, run["findings"], version=app.version, artifact=_sarif_artifact(artifact)), "application/sarif+json", f"redwitness-{job_id[:8]}.sarif")
+
+    def _sarif_artifact(a: str | None) -> str | None:
+        if a is None or not a.strip():
+            return None
+        a = a.strip()
+        if len(a) > 300 or a.startswith(("/", "\\")) or ".." in a.split("/") or re.search(r"[\x00-\x1f:]", a):
+            bad(422, "artifact must be a relative path inside the repository, for example app/prompts/system.txt")
+        return a
 
     # ------------------------------------------------------------ reports
     def attach(content: bytes, media: str, name: str) -> Response:

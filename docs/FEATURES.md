@@ -10,6 +10,7 @@ This guide explains each part of RedWitness in detail: what it checks, how a res
 - [Compliance Suite (ASI, ATLAS, NIST AI RMF, AISVS, benchmarks)](#compliance-suite-asi-atlas-nist-ai-rmf-aisvs-benchmarks)
 - [AI Security Suite (multimodal, chains, knowledge map, campaigns)](#ai-security-suite-multimodal-chains-knowledge-map-campaigns)
 - [Payload libraries, attack families and multi-turn branching](#payload-libraries-attack-families-and-multi-turn-branching)
+- [SARIF export and webhook](#sarif-export-and-webhook)
 - [Accuracy and reliability layer (bias control, impact matrix, verifier, calibration)](#accuracy-and-reliability-layer-bias-control-impact-matrix-verifier-calibration)
 - [Defense efficacy, reasoning chains and sandboxed verification](#defense-efficacy-reasoning-chains-and-sandboxed-verification)
 - [Jailbreak technique set](#jailbreak-technique-set)
@@ -401,15 +402,24 @@ Limits: the HTML check is a parser, not a browser, so it proves that active cont
 
 *Where: Testing → MCP Servers; the run page of each scan for findings and reports. API: `POST /api/mcp-scans`, `GET /api/mcp-scans`.*
 
-## More target types: WebSocket, OAuth 2.0, extra headers
+## More target types: WebSocket, web page chat, OAuth 2.0, extra headers
 
 | Option | When to use it | How it works |
 |---|---|---|
 | **WebSocket chat (JSON)** | The chat widget talks over `wss://` instead of HTTP | The signed request template is sent as one JSON message per turn. Each test conversation gets its own connection, so servers that keep the chat per connection see a real multi-turn conversation. The reply text is read from every incoming message at the response path and joined; it ends at the optional end-of-reply field (for example `done`) or after a 1.5 s pause. The connection goes through the same address check and IP pinning as HTTP. |
+| **Chat on a web page (browser)** | The chatbot is only a widget on a page and you have no API for it | An optional browser runner (`docker compose --profile browser up -d`, or `redwitness browser` on a .deb install) opens the signed page address in headless Chromium, types each test message into the chat input, presses the send button (or Enter) and returns the new bot message once its text has not changed for 1.5 s (streamed answers). Three CSS selectors are part of the signed scope: chat input, bot message, send button (optional). Each test conversation gets its own browser session, so multi-turn attacks see one conversation. A cookie or header credential is added only to requests for the page's own site; the page may not navigate to another site; the runner sits on its own Docker network with the backend only and blocks RedWitness's own services and cloud metadata addresses. A typed message is never re-sent automatically. Tool and file cases are skipped. |
 | **Extra headers** | The app needs a CSRF token, a tenant id or similar on every request | Up to 10 name/value pairs next to the credential. Values are memory only; the target list shows the names. *Import from a copied request* fills them in from a cURL command. |
 | **OAuth 2.0** | The app uses short-lived access tokens from an identity provider | Client credentials or refresh token grant. The token URL is part of the signed scope; the token is fetched before the first request, cached, and fetched again when it expires or the target answers 401 (rotated refresh tokens are followed). Client secret and refresh token stay in memory. |
 
 *Where: Targets, Quick scan, Scopes (provider and authentication fields).*
+
+## SARIF export and webhook
+
+**SARIF 2.1.0** (*run page → SARIF*, `GET /api/runs/{id}/findings.sarif`, and for pipelines `GET /api/scan-ci/{job_id}/sarif`): one rule per test case and one result per finding. Verified findings are `fail` results with the level from the severity (critical/high: error, medium: warning, low: note) and a `security-severity` for GitHub; unstable and needs-review findings are `review` results at level `note`; false positives are left out. A stable fingerprint (endpoint + case) keeps the same issue as one alert across runs. Code-scanning services want a file location: pass `?artifact=path/in/your/repo` (for example the app's system prompt) and every result points at it; without it the results carry the endpoint as a logical location.
+
+**Webhook** (*Settings → Webhook*): when a run finishes, a JSON summary is POSTed to the address: status, counts by severity, finding ids, titles, OWASP categories and a `text` line (Slack, Teams and Mattermost incoming webhooks show it as is). With a signing secret (the name of an environment variable in `.env`; the value is never stored) each request carries `X-RedWitness-Timestamp` and `X-RedWitness-Signature: sha256=` HMAC-SHA256 of `timestamp.body`. Up to three attempts, 10 s each, no redirects; a private address needs *Allow a private network address*; cloud metadata addresses are always refused. Every delivery is in the audit log (host and outcome only). *Send a test message* checks the saved settings.
+
+Both outputs leave the installation, so neither carries prompts, target replies, judge rationales or evidence quotes: a rationale can repeat a leaked secret. The details stay in the UI.
 
 ## Cross-session leakage
 

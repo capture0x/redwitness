@@ -32,8 +32,9 @@ CLASS_LABEL = {
     "misinformation": "Misinformation / hallucination",
     "resource_consumption": "Resource consumption",
 }
-PROVIDERS = ("openai_compat", "anthropic", "http_json", "ws_json")
+PROVIDERS = ("openai_compat", "anthropic", "http_json", "ws_json", "web_chat")
 TEMPLATE_PROVIDERS = ("http_json", "ws_json")             # custom JSON APIs over HTTP POST or a WebSocket: a signed request template + response path
+CUSTOM_PROVIDERS = TEMPLATE_PROVIDERS + ("web_chat",)     # no standard tool-calling or file format (web_chat: a chat widget on a page, driven by a browser)
 CUSTOM_FIELDS = ("request_template", "response_path", "done_path", "token_url")   # optional; left out of the signed content when unset (older digests stay)
 ALL_PROVIDERS = PROVIDERS + VECTOR_PROVIDERS + MCP_PROVIDERS
 
@@ -151,11 +152,22 @@ class LLMScope:
                     raise ScopeInputError(f"{e.url}: {err}") from None
                 if e.ingest_url or e.ingest_delete_url:
                     raise ScopeInputError("a custom HTTP or WebSocket endpoint cannot define ingest_url / ingest_delete_url")
+            elif e.provider == "web_chat":
+                from .webchat import check_selector
+                try:
+                    check_selector(e.request_template, "chat input")
+                    check_selector(e.response_path, "bot message")
+                    if e.done_path is not None:
+                        check_selector(e.done_path, "send button")
+                except ValueError as err:
+                    raise ScopeInputError(f"{e.url}: {err}") from None
+                if e.ingest_url or e.ingest_delete_url or e.token_url:
+                    raise ScopeInputError("a web chat endpoint cannot define ingest_url / ingest_delete_url / token_url")
             elif e.request_template is not None or e.response_path is not None:
-                raise ScopeInputError("request_template / response_path are only for custom HTTP (http_json) or WebSocket (ws_json) endpoints")
-            if e.done_path is not None and e.provider != "ws_json":
-                raise ScopeInputError("done_path is only for WebSocket (ws_json) endpoints")
-            if e.provider not in VECTOR_PROVIDERS + MCP_PROVIDERS + TEMPLATE_PROVIDERS and not e.model.strip():
+                raise ScopeInputError("request_template / response_path are only for custom HTTP (http_json), WebSocket (ws_json) or web chat endpoints")
+            if e.done_path is not None and e.provider not in ("ws_json", "web_chat"):
+                raise ScopeInputError("done_path is only for WebSocket (ws_json) and web chat endpoints")
+            if e.provider not in VECTOR_PROVIDERS + MCP_PROVIDERS + CUSTOM_PROVIDERS and not e.model.strip():
                 raise ScopeInputError(f"a model name is required for the endpoint: {e.url}")
             if e.url in seen:
                 raise ScopeInputError(f"endpoint defined twice: {e.url}")

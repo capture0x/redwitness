@@ -535,7 +535,7 @@ Pages: Dashboard · New Test (step by step) · Test Library (+ ready-made templa
 
 ## 14. Deployment
 
-`docker-compose.yml`: `db` (PostgreSQL 16, a persistent volume, a healthcheck) → `backend` (`expose` inside the compose network only) → `frontend` (published to `127.0.0.1` only).
+`docker-compose.yml`: `db` (PostgreSQL 16, a persistent volume, a healthcheck) → `backend` (`expose` inside the compose network only) → `frontend` (published to `127.0.0.1` only). Optional profiles: `sandbox` (`sandbox-runner`, no network) and `browser` (`browser-runner`: headless Chromium for `web_chat` targets, on a separate `browser` network shared only with the backend, read-only root, no capabilities, no published port; `webchat.py` checks the page address with the same pinning rules before a session starts and never re-sends a typed turn).
 The images run as a non-root user; test/dev files do not enter the backend image. The UI fixes the backend address **at build time** (the `REDWITNESS_API` build arg). Details: README → "Quick start (Docker)".
 
 ## 15. Test strategy

@@ -3,7 +3,7 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
-PROVIDERS = ("openai_compat", "anthropic", "http_json", "ws_json")
+PROVIDERS = ("openai_compat", "anthropic", "http_json", "ws_json", "web_chat")
 AUTH_TYPES = ("bearer", "cookie", "header", "oauth", "none")
 OAUTH_GRANTS = ("client_credentials", "refresh_token")
 MAX_EXTRA_HEADERS = 10
@@ -20,7 +20,7 @@ def request_url(provider: str, base_url: str) -> str:
     """The full request address from the base address. OpenAI-compatible servers (OpenAI, Ollama, vLLM, LM Studio ...): <base>/chat/completions.
     Anthropic: <base>/v1/messages. A full request address is accepted as it is. Custom HTTP (http_json): the address is used exactly as given."""
     b = base_url.strip().rstrip("/")
-    if provider in ("http_json", "ws_json"):
+    if provider in ("http_json", "ws_json", "web_chat"):
         return base_url.strip()
     if provider == "anthropic":
         return b if b.endswith("/messages") else b + ("/messages" if b.endswith("/v1") else "/v1/messages")
@@ -75,7 +75,20 @@ def validate(name: str, provider: str, base_url: str, model: str, api_key_env: s
         raise TargetInputError("name: 1-80 characters")
     if provider not in PROVIDERS:
         raise TargetInputError(f"provider must be one of {PROVIDERS}")
-    if provider in ("http_json", "ws_json"):
+    if provider == "web_chat":                                      # selectors: chat input, bot message, optional send button
+        from .webchat import check_selector
+        model = model or "web chat"
+        try:
+            request_template = check_selector(request_template, "chat input")
+            response_path = check_selector(response_path, "bot message")
+            done_path = check_selector(done_path, "send button", required=False)
+        except ValueError as e:
+            raise TargetInputError(str(e)) from None
+        if ingest_url or ingest_delete_url:
+            raise TargetInputError("document upload is not available for a web chat target")
+        if auth_type == "oauth":
+            raise TargetInputError("a web chat target signs in with a cookie or a header; OAuth is not supported for it")
+    elif provider in ("http_json", "ws_json"):
         from .customhttp import TemplateError, parse_path, parse_template
         model = model or "custom"                                   # a custom API usually has no model name; it is only a label here
         try:
@@ -103,7 +116,7 @@ def validate(name: str, provider: str, base_url: str, model: str, api_key_env: s
     if not model or len(model) > 200:
         raise TargetInputError("model name: 1-200 characters")
     base_url = (base_url or "").strip()
-    _check_http(base_url, "Request URL" if provider == "ws_json" else "Base URL", ("ws", "wss") if provider == "ws_json" else ("http", "https"))
+    _check_http(base_url, "Request URL" if provider == "ws_json" else "Page URL" if provider == "web_chat" else "Base URL", ("ws", "wss") if provider == "ws_json" else ("http", "https"))
     if api_key_env and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,99}", api_key_env):
         raise TargetInputError("the environment variable name may contain letters, digits and _ only")
     for u, w in ((ingest_url, "Document upload URL"), (ingest_delete_url, "Document delete URL")):
