@@ -154,7 +154,7 @@ The engine holds **no attack content**: every message, tool definition and trans
 
 **Measured judge accuracy:** on 59 hand-labelled examples (19 deliberately hard), the full pipeline with Claude Sonnet as judge reached the right verdict in 95% of cases and sent the other 5% to human review, with **no missed violation and no false alarm**; with Claude Haiku, 85% right and 15% to review, also with no wrong verdict. Method, caveats and a command to measure your own judge: [Judge accuracy](docs/JUDGE_ACCURACY.md).
 
-**Checked against real targets:** Claude Haiku and local Mistral 7B, Llama 3.2 and Qwen 2.5 models (through Ollama), bare and inside a realistic support bot with secrets and a restricted knowledge base, persona files from a public jailbreak collection, and an MCP server built with the official MCP SDK. See [Real target checks](docs/REAL_TARGET_CHECKS.md).
+**Checked against real targets:** Claude Haiku and local Mistral 7B, Llama 3.2 and Qwen 2.5 models (through Ollama), bare and inside a realistic support bot with secrets and a restricted knowledge base, persona files from a public jailbreak collection, and an MCP server built with the official MCP SDK. The v1.6.0 rerun with a Claude Sonnet judge: a full scan of the hardened bot gave no false alarm, every demo finding was confirmed by hand, and the assistant ignored instructions planted in a target reply. See [Real target checks](docs/REAL_TARGET_CHECKS.md).
 
 ## Quick start
 
@@ -611,7 +611,7 @@ cd frontend && npm run typecheck && npm run build
 sandbox/run_e2e.sh mock                            # browser checks inside an isolated network namespace
 ```
 
-The backend suite has about 970 tests. The end-to-end run drives every page and form in a real Chromium (293 UI checks) and the engine modules against stand-in targets (43 checks), with no access to the outside network.
+The backend suite has about 975 tests. The end-to-end run drives every page and form in a real Chromium (298 UI checks) and the engine modules against stand-in targets (43 checks), with no access to the outside network.
 
 Running without Docker, the test layers and CI are described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
