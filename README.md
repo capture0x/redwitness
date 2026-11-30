@@ -650,7 +650,7 @@ LICENSE             GNU AGPL-3.0
 
 ## Contributing
 
-Found a bug? [Open an issue](../../issues/new/choose). Have an idea, a new attack family or a better judge prompt? Send a pull request. First time contributing to open source? Pick a small fix, we are happy to help you get it merged. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) first, and report security problems privately as described in [`SECURITY.md`](SECURITY.md).
+Found a bug? [Open an issue](../../issues/new/choose). A question or need help with a scan? Ask in [Discussions](../../discussions). Have an idea, a new attack family or a better judge prompt? Send a pull request. First time contributing to open source? Pick a small fix, we are happy to help you get it merged. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) first, and report security problems privately as described in [`SECURITY.md`](SECURITY.md).
 
 Keep the design rules: the engine holds no attack content (it lives in the library), safety controls stay in code, and every new path that reaches a target goes through the scope gate and the Governor. Add a test with every change.
 
@@ -668,6 +668,8 @@ RedWitness sends adversarial prompts to the systems it tests. **It is intended f
 Using RedWitness for unauthorized access, attacks on systems you do not have permission to test, or any other illegal purpose is strictly prohibited. This section is not legal advice.
 
 ## Support
+
+Questions, setup help and ideas go to [GitHub Discussions](../../discussions); bugs go to [issues](../../issues/new/choose).
 
 If RedWitness saves you time or catches something real, a star helps other security teams find it.
 

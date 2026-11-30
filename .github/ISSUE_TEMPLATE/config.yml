@@ -1,1 +1,11 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Question or help with setup
+    url: https://github.com/capture0x/redwitness/discussions/categories/q-a
+    about: Ask how to use RedWitness or get help with a scan. Issues are for bugs and feature requests.
+  - name: Idea or attack technique to discuss
+    url: https://github.com/capture0x/redwitness/discussions/categories/ideas
+    about: Talk an idea through before opening a feature request.
+  - name: Security problem in RedWitness itself
+    url: https://github.com/capture0x/redwitness/security/advisories/new
+    about: Report it privately. Do not open a public issue.
