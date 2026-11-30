@@ -19,6 +19,7 @@ This guide explains each part of RedWitness in detail: what it checks, how a res
 - [More target types: WebSocket, OAuth 2.0, extra headers](#more-target-types-websocket-oauth-20-extra-headers)
 - [Cross-session leakage](#cross-session-leakage)
 - [Retest and run comparison](#retest-and-run-comparison)
+- [Assistant chat](#assistant-chat)
 
 ## OWASP LLM Top 10 compliance
 
@@ -453,3 +454,15 @@ Both outputs leave the installation, so neither carries prompts, target replies,
 - **Compare** (*run page → Compare with an earlier run*): by test case, what is **fixed**, **new**, **still open** and **not retested** between two runs.
 
 *API: `POST /api/findings/{id}/retest`, `GET /api/findings/{id}/retests`, `GET /api/runs/{id}/compare?base={run}`.*
+
+## Assistant chat
+
+The **Assistant** button (bottom right, operators and admins) opens a chat panel on every page.
+
+- **Questions about what you are looking at.** On a run page the run is the context; *Ask the assistant* on a finding makes that finding the context. The assistant gets a summary of the run (target, library, findings with their status and severity) or of the finding (test messages, the target's reply, the judge's verdict and quotes, the replay count). Everything the target wrote is passed as untrusted data in an envelope, never as an instruction.
+- **Fixes.** It explains the root cause and which controls beyond the prompt close the gap. For a reviewable suggestion you can keep, use the finding's *Fix* tab (Remediator).
+- **More tests, only with your approval.** Ask it to test further and it proposes up to five single-turn test messages for one attack class (tool abuse is excluded: it needs fake tools). Nothing is sent while you chat. The proposal card shows the exact messages; pick a signed scope and a target (the finding's own are preselected), tick the approval and press *Run*. The server checks the proposal again, refuses a class the scope does not allow, saves the messages as a hashed library and starts a normal run: Governor, budgets, judge, replays and audit log apply. When it finishes, the chat reports the result and uses the new run as its context.
+- **Privacy.** The conversation stays in your browser tab and is not stored on the server. The audit log records that a chat call happened (tokens, run or finding id, whether tests were proposed) and every approved proposal (library hash, scope, class, number of tests). Values the target leaked (judge quotes, canary hits) are masked in the answers.
+- **Model.** The assistant uses the *Attacker* model from Settings, or the judge when none is set. A model that does not answer in the expected JSON still gets its text shown, without a proposal. In the [demo](../README.md#try-it-without-any-api-key) a deterministic stand-in answers (not an LLM).
+
+*API: `POST /api/assistant/chat`, `POST /api/assistant/run`.*

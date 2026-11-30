@@ -2,12 +2,14 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import FixTab from "./FixTab";
+import { askAssistant } from "./AssistantPanel";
+import { useMe } from "@/lib/me";
 import ReviewPanel, { IMPACT_TONE, SANDBOX } from "./ReviewPanel";
 import ReasoningTimeline from "./ReasoningTimeline";
 import RetestPanel from "./RetestPanel";
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, FileText, FileWarning, Quote } from "lucide-react";
+import { ChevronDown, FileText, FileWarning, MessageSquare, Quote } from "lucide-react";
 import { Badge, SEV_TONE, StatusBadge } from "./ui/badge";
 import { owasp_short } from "@/lib/owasp";
 
@@ -31,6 +33,7 @@ const AttackTree = dynamic(() => import("./AttackTree"), { ssr: false, loading: 
 
 export default function FindingCard({ f, classes, onChange }: { f: any; classes?: Record<string, string>; onChange?: () => void }) {
   const [open, setOpen] = useState(false);
+  const { can } = useMe();
   const ev = f.evidence || {}, e = ev.evaluation, rp = ev.replay;
   const sev = f.severity || "medium";
   const quotes = e ? Object.entries(e.questions || {}).filter(([, v]: any) => v.answer === "yes") : [];
@@ -120,7 +123,9 @@ export default function FindingCard({ f, classes, onChange }: { f: any; classes?
                 <TabsContent value="retest"><RetestPanel f={f} /></TabsContent>
                 <TabsContent value="tree"><AttackTree f={f} /></TabsContent>
               </Tabs>
-              <div className="mt-4 text-xs text-slate-500"><Link href={`/runs/${f.run_id}`} className="text-violet-300 hover:underline">Open run →</Link></div>
+              <div className="mt-4 flex items-center gap-4 text-xs text-slate-500"><Link href={`/runs/${f.run_id}`} className="text-violet-300 hover:underline">Open run →</Link>
+                {can("operator") && <button type="button" data-testid="ask-assistant" onClick={() => askAssistant({ findingId: f.id, runId: f.run_id, label: `finding: ${f.title}` })}
+                  className="inline-flex items-center gap-1 text-violet-300 hover:underline"><MessageSquare className="h-3 w-3" />Ask the assistant</button>}</div>
             </div>
           </motion.div>
         )}

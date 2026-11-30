@@ -2,6 +2,21 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## [1.5.0](https://github.com/capture0x/redwitness/releases/tag/v1.5.0) - 2026-11-29
+
+### Added
+
+- **Assistant chat.** An *Assistant* button on every page (operators and admins) opens a chat panel.
+  - Ask about the run on screen, or press *Ask the assistant* on a finding: it answers with that run or finding as context (the target's text is passed as untrusted data).
+  - Ask it to test further and it proposes up to five test messages for one attack class. **Nothing is sent while you chat.** You pick a signed scope and target (the finding's own are preselected), tick the approval and press *Run*; the server checks the proposal again, refuses a class the scope does not allow, saves the messages as a hashed library and starts a normal run with the Governor, budgets, judge and replays. The chat then reports the result.
+  - The conversation stays in your browser tab and is not stored on the server; the audit log records each chat call and each approved proposal. Leaked values are masked in the answers.
+  - It uses the Attacker model from Settings, or the judge when none is set. The demo answers with a deterministic stand-in, so you can try the whole flow without an API key.
+
+### Tested
+
+- Backend: 971 tests pass (11 new for the assistant: masking, untrusted envelopes, proposal checks, roles, rate limit, scope refusal, a full approved run).
+- Isolated end-to-end: the browser test drives the assistant (run context, follow-ups, reload, clear, a finding's context, the proposal card, approval, the run and its verified findings) and checks that a viewer has no assistant.
+
 ## [1.4.1](https://github.com/capture0x/redwitness/releases/tag/v1.4.1) - 2026-11-29
 
 No change to the product's behavior, findings or verdicts.

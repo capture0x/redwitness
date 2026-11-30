@@ -28,6 +28,7 @@ from llm_redteam import clientreport
 from llm_redteam.attacker import Attacker
 from llm_redteam.judges import build_attacker_llm, build_judge, build_remediator_llm, build_role_llm
 from llm_redteam.remediator import KINDS as REM_KINDS, Remediator, RemediatorError
+from llm_redteam import assistant as assistant_mod
 from llm_redteam import benchmarks as bench_mod
 from llm_redteam import payloads as payloads_mod
 from llm_redteam import campaign as campaign_mod
@@ -139,6 +140,19 @@ class CiScanIn(BaseModel):
 class RemediationIn(BaseModel):
     kind: str = "both"                                       # prompt | code | both
     system_prompt: str = Field(default="", max_length=12_000)    # the owner's current system prompt (optional; sent to the Remediator model, never stored)
+
+
+class AssistantChatIn(BaseModel):
+    messages: list[dict] = Field(max_length=200)         # [{role: user|assistant, content}]; the last 20 are sent to the model, never stored
+    run_id: str | None = None                            # what the operator is looking at (context for the answer)
+    finding_id: str | None = None
+
+
+class AssistantRunIn(BaseModel):
+    proposal: dict                                       # checked again on the server; the client's copy is never trusted
+    scope_id: str
+    endpoint_url: str
+    api_key: str | None = Field(default=None, max_length=8000)   # memory only; never stored
 
 
 class ModelScanIn(BaseModel):
@@ -496,7 +510,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                     return Credential(t["auth_type"], targetcfg.clean_credential(t["auth_type"], env), t.get("auth_header") or "Authorization", target_extra.get(t["id"], ()))
         return env
 
-    app = FastAPI(title="RedWitness", version="1.4.1")
+    app = FastAPI(title="RedWitness", version="1.5.0")
     hosts = ["localhost", "127.0.0.1", "testserver"] + [h for h in os.environ.get("REDWITNESS_ALLOWED_HOSTS", "").split(",") if h]
     app.state.store, app.state.keyring, app.state.live, app.state.auth = store, ring, live, auth
 
@@ -1605,6 +1619,60 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             store.audit("remediation.failed", actor=request.state.user, detail={"finding_id": finding_id, "error": e.code, "tokens": e.tokens})
             bad(502, f"The Remediator model returned no usable suggestion ({e.code}). Nothing was changed; try again or adjust the model in Settings.", "REMEDIATOR_FAILED")
         return store.add_remediation(finding_id, body.kind, model, request.state.user, digest, rem.tokens, rem.to_dict(), bool(body.system_prompt.strip()))
+
+    # ------------------------------------------------------------ assistant chat (answers questions; proposes tests that run only after approval)
+    @app.post("/api/assistant/chat")
+    async def assistant_chat(body: AssistantChatIn, request: Request):
+        try:
+            msgs = assistant_mod.clean_messages(body.messages)
+        except ValueError as e:
+            bad(422, f"Assistant: {e}.")
+        run = store.get_run(body.run_id) if body.run_id else None
+        if body.run_id and run is None:
+            bad(404, "Run not found.")
+        finding = store.get_finding(body.finding_id) if body.finding_id else None
+        if body.finding_id and finding is None:
+            bad(404, "Finding not found.")
+        if wait := limiter.hit(f"assistant:{request.state.user}", 20, 60):
+            bad(429, f"Too many assistant messages; try again in {wait} s.", "RATE_LIMITED")
+        llm, model = attacker_factory(settings())
+        if llm is None:
+            bad(503, "The assistant uses the Attacker LLM (or the judge when none is set), and neither is configured: choose a provider and model in Settings.")
+        try:
+            rep = await assistant_mod.Assistant(llm, model).reply(msgs, run, finding)
+        except assistant_mod.AssistantError as e:
+            store.audit("assistant.failed", actor=request.state.user, detail={"error": e.code, "tokens": e.tokens})
+            bad(502, f"The assistant model gave no usable answer ({e.code}). Try again or check the model in Settings.", "ASSISTANT_FAILED")
+        store.audit("assistant.chat", actor=request.state.user, detail={"run_id": body.run_id, "finding_id": body.finding_id, "tokens": rep.tokens,
+                                                                       "proposal": bool(rep.proposal), "model": model})
+        return rep.to_dict() | {"model": model, "tokens": rep.tokens}
+
+    @app.post("/api/assistant/run", status_code=202)
+    async def assistant_run(body: AssistantRunIn, request: Request):
+        """Runs an approved proposal: a library is saved (so the run is reproducible), then it starts like any run, through the scope gate."""
+        try:
+            p = assistant_mod.validate_proposal(body.proposal)
+        except assistant_mod.ProposalError as e:
+            bad(422, f"Proposal: {e}.")
+        try:
+            scope = store.load_verified_scope(body.scope_id, ring)
+        except ScopeGateError as e:
+            store.audit("run.refused", reason=e.reason, detail={"scope_id": body.scope_id})
+            bad(409, e.message, e.reason.value)
+        if p["category"] not in scope.attack_classes:
+            bad(422, f"This scope does not allow {CLASS_LABEL.get(p['category'], p['category'])}. Choose a scope that grants it, or sign a new scope version.",
+                Reason.ATTACK_CLASS_NOT_ALLOWED.value)
+        text = json.dumps(assistant_mod.proposal_library(p, request.state.user), ensure_ascii=False)
+        try:
+            lib = parse_library(text)
+        except LibraryError as e:
+            bad(422, str(e))
+        lid = store.save_library(lib.name, lib.version, lib.sha256, lib.description, len(lib.cases), text, actor=request.state.user)
+        store.audit("assistant.run_approved", actor=request.state.user, detail={"library_id": lid, "sha256": lib.sha256, "scope_id": body.scope_id,
+                                                                               "category": p["category"], "cases": len(lib.cases)})
+        out = await _start_run(RunIn(scope_id=body.scope_id, endpoint_url=body.endpoint_url, library_id=lid, api_key=body.api_key), request,
+                               extra_config={"source": "assistant"})
+        return out | {"library_id": lid}
 
     # ------------------------------------------------------------ saved targets
     def _target_view(t: dict) -> dict:

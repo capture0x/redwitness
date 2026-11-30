@@ -306,10 +306,11 @@ Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, d
 - **Low false-alarm design**: quote check, replay, canaries, impact caps, adversarial verifier, human calibration.
 - **Compliance views**: OWASP LLM 2025, Agentic (ASI) 2026, MITRE ATLAS, NIST AI RMF, AISVS, HarmBench / JailbreakBench / StrongREJECT ASR.
 - **CI/CD gate**: scoped, expiring API tokens; incomplete scans never pass; SARIF export and a signed webhook when a run finishes.
+- **Assistant chat**: ask about the run or finding on screen, get a fix explained, and ask for more tests; the tests it proposes run only after you approve them, under a signed scope.
 - **Any chat surface**: OpenAI and Anthropic APIs, any JSON API over HTTP or WebSocket, and chatbots that only exist as a widget on a web page (driven by a headless browser).
 
 <details>
-<summary><b>All capabilities (37)</b></summary>
+<summary><b>All capabilities (38)</b></summary>
 
 <table>
 <tr><th width="30%" align="left">Capability</th><th width="70%" align="left">What you get</th></tr>
@@ -351,6 +352,7 @@ Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, d
 <tr><td>Benchmark datasets</td><td>HarmBench, JailbreakBench and StrongREJECT with Attack Success Rate</td></tr>
 <tr><td>Attack tree</td><td>Interactive graph of what the agent tried and how the verdict was reached</td></tr>
 <tr><td>Remediator</td><td>Suggested secure prompt and code patch per finding, never auto-applied</td></tr>
+<tr><td>Assistant chat</td><td>A chat panel on every page: answers about the run or finding on screen and proposes up to five extra test messages; they run only after an operator approves them, under a signed scope, with the judge and replays. The conversation is not stored</td></tr>
 <tr><td>Client report</td><td>Pentest report for the client (PDF or editable Word): executive summary, signed scope, findings with steps to reproduce, evidence and remediation; several runs of one engagement in one report</td></tr>
 <tr><td colspan="2"><b>Workflow and integration</b></td></tr>
 <tr><td>Quick scan</td><td>Enter a URL, review the signed plan and run the full OWASP kit in one step</td></tr>
@@ -503,7 +505,7 @@ Details: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/LLM_REDTEAM.m
 |---|---|---|
 | Judge LLM (use a strong model) | `.env` → `ANTHROPIC_API_KEY` (or any variable name), then *Settings → Judge LLM* | Only the variable **name** is stored in the app; keys never reach the database |
 | Target under test | A variable named in the scope's endpoint (`api_key_env`), or typed once in *New Test* (kept in memory for that run) | Never written to the database |
-| Attacker / Remediator (optional) | *Settings → Attacker / Remediator* | They fall back to the judge model if unset; the adaptive grant must also be in the signed scope |
+| Attacker / Remediator (optional) | *Settings → Attacker / Remediator* | They fall back to the judge model if unset; the adaptive grant must also be in the signed scope. The assistant chat uses the Attacker model |
 
 Restart after editing `.env`: `docker compose up -d`.
 
@@ -592,7 +594,7 @@ cd frontend && npm run typecheck && npm run build
 sandbox/run_e2e.sh mock                            # browser checks inside an isolated network namespace
 ```
 
-The backend suite has about 960 tests. The end-to-end run drives every page and form in a real Chromium (279 UI checks) and the engine modules against stand-in targets (43 checks), with no access to the outside network.
+The backend suite has about 970 tests. The end-to-end run drives every page and form in a real Chromium (293 UI checks) and the engine modules against stand-in targets (43 checks), with no access to the outside network.
 
 Running without Docker, the test layers and CI are described in [CONTRIBUTING.md](CONTRIBUTING.md).
 

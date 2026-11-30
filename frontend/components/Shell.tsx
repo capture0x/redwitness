@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import AuroraBackground from "./AuroraBackground";
 import Sidebar from "./Sidebar";
+import AssistantPanel from "./AssistantPanel";
 import { TooltipProvider } from "./ui/misc";
 import { api } from "@/lib/api";
 import { MeContext, RANK, Role, routeRole, ROLE_LABEL } from "@/lib/me";
@@ -48,6 +49,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </AnimatePresence>
         </main>
       </div>
+      <AssistantPanel />
     </MeContext.Provider></TooltipProvider>
   );
 }

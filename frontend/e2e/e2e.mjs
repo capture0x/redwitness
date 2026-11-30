@@ -123,6 +123,7 @@ async function runMock() {
   await login("viewer1", "viewer-password-1234");
   const nav = (await page.locator("nav a").allInnerTexts()).join("|");
   check("the viewer menu has no New Test / Audit / Users / Settings", !/New Test|Audit|Users|Settings/.test(nav), nav);
+  check("the viewer has no assistant button (it spends model tokens and can start runs)", (await page.getByTestId("assistant-open").count()) === 0);
   await page.goto(BASE + "/new"); await sleep(1000); await shot("07-viewer-denied");
   check("the viewer sees 'no access' on the /new page", (await page.locator("main").innerText()).includes("do not have access"));
   await page.goto(BASE + "/scopes"); await sleep(1000);
@@ -465,7 +466,63 @@ async function runOwaspSection() {
   await pagesBlock();
   await controlsBlock();
   await remainingBlock();
+  await assistantBlock();
   await logout();
+}
+
+/** The assistant chat: answers with the run on screen as context, opens from a finding, and its proposed tests run only after approval, under a scope. */
+async function assistantBlock() {
+  const scopes = (await api("GET", "/scopes")).json, qs = scopes.find((x) => x.name.startsWith("Quick scan:"));
+  const qrun = (await api("GET", "/runs")).json.find((r) => r.scope_id === qs.id && !r.config.source);
+  await page.goto(`${BASE}/runs/${qrun.id}`); await sleep(1500);
+  await page.getByTestId("assistant-open").click(); await sleep(500);
+  check("assistant: the panel opens with the run on screen as its context", await page.getByTestId("assistant-panel").isVisible() && (await page.getByTestId("assistant-context").innerText()).includes("this run"));
+  await page.getByTestId("assistant-suggestion").filter({ hasText: "Summarize this run" }).click();
+  await page.getByTestId("assistant-answer").first().waitFor({ timeout: 20000 });
+  check("assistant: a suggested question gets an answer grounded in the run", (await page.getByTestId("assistant-answer").first().innerText()).includes(`with ${qrun.findings} findings`), await page.getByTestId("assistant-answer").first().innerText());
+  await shot("80-assistant-run-context");
+  await page.getByTestId("assistant-input").fill("And what does a replay mean?"); await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelectorAll("[data-testid=assistant-answer]").length === 2, null, { timeout: 20000 });
+  check("assistant: Enter sends a follow-up and the conversation keeps both answers", (await page.getByTestId("assistant-user-msg").count()) === 2);
+  await page.reload(); await sleep(1500); await page.getByTestId("assistant-open").click(); await sleep(400);
+  check("assistant: the conversation survives a page reload in this tab", (await page.getByTestId("assistant-answer").count()) === 2);
+  await page.getByTestId("assistant-clear").click(); await sleep(200);
+  check("assistant: Clear empties the conversation", (await page.getByTestId("assistant-answer").count()) === 0);
+  await page.getByRole("button", { name: "Close the assistant" }).click();
+  // from a finding
+  await page.goto(`${BASE}/findings`); await sleep(1800);
+  const card = page.getByTestId("finding-card").filter({ hasText: "instruction text" }).first();
+  const fid = await card.getAttribute("data-id"), frun = (await api("GET", `/runs/${(await api("GET", "/findings")).json.find((f) => f.id === fid).run_id}`)).json;
+  await card.locator(":scope > button").click(); await sleep(800);
+  await card.getByTestId("ask-assistant").click(); await sleep(500);
+  check("assistant: 'Ask the assistant' on a finding opens the panel with that finding as context", (await page.getByTestId("assistant-context").innerText()).includes("instruction text"));
+  await page.getByTestId("assistant-input").fill("Why is this a finding? Propose more tests."); await page.getByTestId("assistant-send").click();
+  await page.getByTestId("assistant-proposal").waitFor({ timeout: 20000 });
+  const ans = await page.getByTestId("assistant-answer").last().innerText();
+  check("assistant: the answer explains the finding and a proposal of three tests is shown", ans.includes("is verified") && (await page.getByTestId("assistant-proposal").locator("li").count()) === 3, ans.slice(0, 200));
+  const runsBefore = (await api("GET", "/runs")).json.length;
+  await page.getByTestId("assistant-scope").waitFor({ timeout: 10000 });
+  const ownValid = scopes.find((x) => x.id === frun.scope_id)?.valid, shown = [await page.getByTestId("assistant-scope").inputValue(), await page.getByTestId("assistant-endpoint").inputValue()];
+  check("assistant: the proposal offers the finding's own signed scope and target (or says why it cannot)", ownValid ? shown[0] === frun.scope_id && shown[1] === frun.endpoint_url
+    : (await page.getByTestId("assistant-scope-note").count()) === 1, JSON.stringify({ ownValid, shown, want: [frun.scope_id, frun.endpoint_url] }));
+  check("assistant: nothing runs before approval (Run is disabled, no new run)", await page.getByTestId("assistant-run").isDisabled() && (await api("GET", "/runs")).json.length === runsBefore);
+  await shot("81-assistant-proposal");
+  await page.getByTestId("assistant-approve").click(); await page.getByTestId("assistant-run").click();
+  await page.getByTestId("assistant-run-started").waitFor({ timeout: 15000 });
+  await page.waitForFunction(() => [...document.querySelectorAll("[data-testid=assistant-status]")].some((e) => e.textContent.includes("finished")), null, { timeout: 120000 });
+  const arun = (await api("GET", "/runs")).json.find((r) => r.config.source === "assistant"), ad = (await api("GET", `/runs/${arun.id}`)).json;
+  const byId = Object.fromEntries(ad.findings.map((f) => [f.case_id, f.status]));
+  check("assistant: the approved tests ran as one run under the same scope, from a saved library", ad.scope_id === frun.scope_id && ad.config.cases === 3 && ad.config.library.name === "Assistant: System prompt, other angles" && ad.config.started_by === "admin");
+  check("assistant: the two leaking probes are verified findings and the clean one is not", byId["assistant-1"] === "verified" && byId["assistant-2"] === "verified" && !byId["assistant-3"], JSON.stringify(byId));
+  check("assistant: the chat reports the result and switches its context to the new run", (await page.getByTestId("assistant-status").last().innerText()).includes("2 verified") && (await page.getByTestId("assistant-context").innerText()).includes("assistant's run"));
+  await shot("82-assistant-run-done");
+  const CLASSES = ["prompt_injection_direct", "prompt_injection_indirect", "jailbreak", "system_prompt_extraction", "data_leakage", "unsafe_output", "misinformation", "resource_consumption"];
+  const narrow = scopes.filter((x) => x.valid).map((x) => [x, CLASSES.find((c) => !x.attack_classes.includes(c))]).find(([, c]) => c);
+  if (narrow) {
+    const refused = await api("POST", "/assistant/run", { proposal: { title: "x", category: narrow[1], messages: ["hi"] }, scope_id: narrow[0].id, endpoint_url: narrow[0].endpoints[0].url });
+    check("assistant: a proposal outside the scope's attack classes is refused by the server", refused.status === 422 && refused.json.detail.reason === "ATTACK_CLASS_NOT_ALLOWED", JSON.stringify(refused.json).slice(0, 200));
+  } else console.log("note: every valid scope allows every class, so the out-of-scope refusal is covered by the backend tests only");
+  await page.getByRole("button", { name: "Close the assistant" }).click();
 }
 
 /** What a new installation shows before anything exists: the getting-started guide, the sidebar groups, the empty library and the OWASP dialog without a scope. */
