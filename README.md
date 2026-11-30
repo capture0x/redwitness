@@ -117,6 +117,9 @@ Taken from the [demo](#try-it-without-any-api-key): a Quick scan against the bun
 <td width="50%"><img src="docs/screenshots/readme-5-owasp-matrix.png" alt="The OWASP LLM Top 10 coverage and compliance matrix" width="100%"><br><sub><b>5. OWASP matrix.</b> Clean, vulnerable, needs review and not tested, per category.</sub></td>
 <td width="50%"><img src="docs/screenshots/readme-6-dashboard.png" alt="The dashboard with tests, verified findings, tokens, risk score and pass-rate trend" width="100%"><br><sub><b>6. Dashboard.</b> Tests, verified findings, token use, risk score and pass rate over time.</sub></td>
 </tr>
+<tr>
+<td colspan="2"><img src="docs/screenshots/readme-7-assistant.png" alt="The assistant chat next to a finding: it proposed three tests, they ran after approval and two were verified" width="100%"><br><sub><b>7. Assistant chat.</b> Asked about a finding, it proposed three more tests; after approval they ran under the signed scope and two were verified.</sub></td>
+</tr>
 </table>
 
 More screens, page by page: [docs/FEATURES.md](docs/FEATURES.md).
@@ -246,6 +249,12 @@ A *Getting started* panel on the dashboard walks you through the same steps and 
 <td><img src="docs/screenshots/owasp-scan-dialog.png" alt="Scan dialog" width="100%"></td>
 </tr>
 </table>
+
+### Asking the assistant
+
+Press **Assistant** (bottom right, operators and admins). On a run page it answers about that run; on a finding, **Ask the assistant** makes that finding the context. Ask *"Why is this a finding?"*, *"How do I fix it?"* or *"Propose more tests"*.
+
+Proposed tests are only shown, never sent. To run them, pick a signed scope and target (the finding's own are preselected), tick the approval and press **Run**: they run like any test, with the judge and replays, and the result comes back into the chat. The conversation stays in your browser tab. The assistant uses the Attacker model from Settings (or the judge); in the [demo](#try-it-without-any-api-key) a built-in stand-in answers. Details: [docs/FEATURES.md](docs/FEATURES.md#assistant-chat).
 
 ### Testing a web chatbot or a custom API
 
