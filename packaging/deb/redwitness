@@ -138,12 +138,12 @@ case "$cmd" in
   demo)
     docker_ready; sync_workspace
     [ -e "$HOME_DIR/.env" ] || die "Start RedWitness once first: redwitness"
-    if [ "${1:-}" = off ]; then profile_set remove demo; compose --profile demo stop demo-target; echo "Demo target stopped. Set your real judge again in Settings if you switched it."
+    if [ "${1:-}" = off ]; then profile_set remove demo; compose --profile demo stop demo-target; echo "Demo target stopped. If the demo judge is still set, use Settings -> Restore my previous judge."
     else profile_set add demo; compose --profile demo up -d demo-target && cat <<'EOF'
 Demo target started (a FAKE chatbot and a fake judge; test code, not an LLM). In the UI:
-  1. Settings -> Judge LLM: provider openai_compat, endpoint http://redwitness-demo.local:9100/judge/v1/chat/completions, model mock-judge
-  2. New Test -> Quick scan: base URL http://redwitness-demo.local:9100/v1, any model name, no key
-  3. Review, sign and start. Afterwards set your real judge again and run "redwitness demo off".
+  1. On the dashboard, press "Try the demo" (admin). It sets the demo judge and fills in a Quick scan.
+  2. Review the scan, tick the authorization box and sign. It takes about a minute.
+  3. Afterwards: Settings -> "Restore my previous judge", then run "redwitness demo off".
 EOF
     fi ;;
   browser)

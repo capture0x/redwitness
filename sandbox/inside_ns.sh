@@ -43,7 +43,7 @@ if [ "$MODE" = ollama ]; then
 fi
 # NO SUBSHELL: PIDs must enter the PIDS array (PIDs recorded in a subshell are lost and the process lingers).
 # `env -C` changes the directory; Next.js is started directly with node (npx creates no intermediate process, a single PID).
-start env -C "$ROOT/backend" REDWITNESS_E2E_HOOK=e2e-hook-secret .venv/bin/python -m uvicorn main:create_app --factory --host 127.0.0.1 --port 8000 --timeout-keep-alive 65 --log-level warning
+start env -C "$ROOT/backend" REDWITNESS_E2E_HOOK=e2e-hook-secret REDWITNESS_DEMO_URL=http://127.0.0.1:9100 .venv/bin/python -m uvicorn main:create_app --factory --host 127.0.0.1 --port 8000 --timeout-keep-alive 65 --log-level warning
 start env -C "$ROOT/frontend" node node_modules/next/dist/bin/next start -p 3000
 waitport 9100 && waitport 9400 && waitport 9500 && waitport 9600 && waitport 8000 && waitport 3000 || { echo "INFRASTRUCTURE DID NOT START"; for f in "$WORK"/*.log; do echo "--- $f"; tail -n 5 "$f"; done; exit 2; }
 [ "$MODE" = ollama ] && { waitport 9200 || exit 2; }

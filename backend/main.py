@@ -3,6 +3,7 @@ RedWitness API (FastAPI). Run:  REDWITNESS_SCOPE_KEYS=k1:<64 hex> uvicorn main:c
 Bind to localhost only. API keys are NEVER written to the database/logs.
 """
 import asyncio
+import httpx
 import hashlib
 import logging
 import json
@@ -51,6 +52,7 @@ from llm_redteam.signing import Keyring
 from llm_redteam.store import ScopeGateError, Store
 from llm_redteam.targets import Credential, TargetAdapter
 
+DEMO_JUDGE_KEYS = ("judge_provider", "judge_model", "judge_api_key_env", "judge_url", "judge_structured_output")
 SETTINGS_DEFAULTS = {"judge_provider": "anthropic", "judge_model": "claude-sonnet-5-5", "judge_api_key_env": "",
                      "judge_url": "", "attacker_provider": "", "attacker_model": "", "attacker_api_key_env": "", "attacker_url": "", "remediator_provider": "", "remediator_model": "", "remediator_api_key_env": "", "remediator_url": "", "min_confidence": 0.7, "replay_n": 3, "replay_k": 2,
                      "bias_policy": "warn", "verifier_enabled": True, "verifier_provider": "", "verifier_model": "", "verifier_api_key_env": "", "verifier_url": "", "verifier_min_confidence": 0.8, "sandbox_verifier_enabled": False,
@@ -429,7 +431,7 @@ def _configure_logging() -> None:
 
 def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_factory=None,
                adapter_factory=None, auth: Auth | None = None, attacker_factory=None, remediator_factory=None, vector_factory=None, verifier_factory=None, sandbox_factory=None,
-               mcp_factory=None, webhook_client_factory=None) -> FastAPI:
+               mcp_factory=None, webhook_client_factory=None, demo_probe=None) -> FastAPI:
     dsn = dsn or os.environ.get("REDWITNESS_DATABASE_URL")
     if not dsn:
         raise RuntimeError("REDWITNESS_DATABASE_URL is required (postgresql://user:password@host/database)")
@@ -510,7 +512,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                     return Credential(t["auth_type"], targetcfg.clean_credential(t["auth_type"], env), t.get("auth_header") or "Authorization", target_extra.get(t["id"], ()))
         return env
 
-    app = FastAPI(title="RedWitness", version="1.5.0")
+    app = FastAPI(title="RedWitness", version="1.6.0")
     hosts = ["localhost", "127.0.0.1", "testserver"] + [h for h in os.environ.get("REDWITNESS_ALLOWED_HOSTS", "").split(",") if h]
     app.state.store, app.state.keyring, app.state.live, app.state.auth = store, ring, live, auth
 
@@ -636,7 +638,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         return {"ok": True}
 
     def settings() -> dict:
-        return SETTINGS_DEFAULTS | store.get_settings()
+        return SETTINGS_DEFAULTS | {k: v for k, v in store.get_settings().items() if not k.startswith("_")}   # "_..." keys are internal
 
     def bad(status: int, message: str, reason: str | None = None):
         raise HTTPException(status, {"message": message, "reason": reason})
@@ -1619,6 +1621,62 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             store.audit("remediation.failed", actor=request.state.user, detail={"finding_id": finding_id, "error": e.code, "tokens": e.tokens})
             bad(502, f"The Remediator model returned no usable suggestion ({e.code}). Nothing was changed; try again or adjust the model in Settings.", "REMEDIATOR_FAILED")
         return store.add_remediation(finding_id, body.kind, model, request.state.user, digest, rem.tokens, rem.to_dict(), bool(body.system_prompt.strip()))
+
+    # ------------------------------------------------------------ built-in demo target (compose profile "demo"): one-click setup from the UI
+    demo_url = os.environ.get("REDWITNESS_DEMO_URL", "http://redwitness-demo.local:9100").rstrip("/")
+    demo_cache = {"at": 0.0, "up": False}
+
+    async def _default_demo_probe() -> bool:
+        try:
+            async with httpx.AsyncClient(timeout=2.0, follow_redirects=False) as c:
+                return (await c.get(f"{demo_url}/healthz")).status_code == 200
+        except Exception:  # noqa: BLE001
+            return False
+    probe = demo_probe or _default_demo_probe
+
+    async def demo_up() -> bool:
+        if time.time() - demo_cache["at"] > 10:                      # cached: the dashboard polls
+            demo_cache.update(at=time.time(), up=await probe())
+        return demo_cache["up"]
+
+    def demo_judge_active(st: dict) -> bool:
+        return st.get("judge_url", "").startswith(demo_url + "/")
+
+    @app.get("/api/demo")
+    async def demo_status():
+        st = settings()
+        return {"available": await demo_up(), "judge_active": demo_judge_active(st), "target_base_url": f"{demo_url}/v1", "target_model": "acmebot",
+                "saved_judge": bool(store.get_settings().get("_demo_saved_judge"))}
+
+    @app.post("/api/demo/start")
+    async def demo_start(request: Request):
+        """Points the judge at the demo's fake judge (the current judge setting is kept, to restore it with /api/demo/stop). Nothing is scanned:
+        the operator still reviews and signs the Quick scan."""
+        demo_cache["at"] = 0.0
+        if not await demo_up():
+            bad(503, "The demo target is not running. Start it with `docker compose --profile demo up -d` (.deb: `redwitness demo`).", "DEMO_NOT_RUNNING")
+        st = settings()
+        if not demo_judge_active(st):
+            store.set_setting("_demo_saved_judge", {k: st[k] for k in DEMO_JUDGE_KEYS}, actor=request.state.user)
+        for k, v in {"judge_provider": "openai_compat", "judge_model": "mock-judge", "judge_url": f"{demo_url}/judge/v1/chat/completions",
+                     "judge_api_key_env": "", "judge_structured_output": True}.items():
+            store.set_setting(k, v, actor=request.state.user)
+        store.audit("demo.start", actor=request.state.user, detail={"demo_url": demo_url})
+        return await demo_status()
+
+    @app.post("/api/demo/stop")
+    async def demo_stop(request: Request):
+        """Restores the judge setting saved by /api/demo/start (or the defaults when there is none)."""
+        saved = store.get_settings().get("_demo_saved_judge") or {}
+        active = demo_judge_active(settings())
+        if active:                                       # a judge the admin picked by hand after the demo started is left alone
+            for k in DEMO_JUDGE_KEYS:
+                store.set_setting(k, saved.get(k, SETTINGS_DEFAULTS[k]), actor=request.state.user)
+        if saved:
+            store.set_setting("_demo_saved_judge", None, actor=request.state.user)
+        if active or saved:
+            store.audit("demo.stop", actor=request.state.user, detail={"restored": active and bool(saved)})
+        return await demo_status()
 
     # ------------------------------------------------------------ assistant chat (answers questions; proposes tests that run only after approval)
     @app.post("/api/assistant/chat")

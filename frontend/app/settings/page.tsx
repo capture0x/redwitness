@@ -17,6 +17,11 @@ export default function Settings() {
   const { me } = useMe();
   const { data: cur, reload } = usePoll(() => api("/settings"), 0);
   const { data: sys } = usePoll(() => api("/system"), 5000);
+  const { data: demo, reload: reloadDemo } = usePoll(() => api("/demo"), 0);
+  const restore = async () => {
+    try { await api("/demo/stop", { method: "POST" }); setMsg({ t: "green", m: "Your previous judge setting is back." }); reload(); reloadDemo(); }
+    catch (e: any) { setMsg({ t: "red", m: e.message }); }
+  };
   const [f, setF] = useState<any>({});
   const [msg, setMsg] = useState<{ t: "green" | "red"; m: string } | null>(null);
   const [hook, setHook] = useState<string | null>(null);
@@ -39,6 +44,9 @@ export default function Settings() {
       <div className="grid gap-5 lg:grid-cols-2">
         <Card><CardHeader><div><CardTitle>Judge LLM (Evaluator)</CardTitle><CardDescription>Evaluates responses against the expected behavior</CardDescription></div><Gavel className="h-4 w-4 text-slate-500" /></CardHeader>
           <CardContent className="space-y-4">
+            {demo?.judge_active && <div data-testid="settings-demo-judge" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-400/25 bg-sky-500/[0.07] px-4 py-3 text-[13px] text-sky-100">
+              <span><b>The demo judge is active.</b> It is test code, not an LLM: use it only with the built-in demo target.</span>
+              <Button size="sm" variant="secondary" data-testid="settings-demo-restore" onClick={restore}>{demo.saved_judge ? "Restore my previous judge" : "Reset the judge"}</Button></div>}
             <JudgeAdvisory />
             <div><Label help="Who hosts the judge model. Choose anthropic for Claude, or openai_compat for OpenAI, Ollama, vLLM and similar servers.">Provider</Label><NativeSelect value={f.judge_provider || ""} onChange={(e) => set("judge_provider", e.target.value)}><option value="anthropic">anthropic</option><option value="openai_compat">openai_compat</option></NativeSelect></div>
             <div><Label help="The judge reads the target's answers and decides if a rule was broken. Use a strong model (Claude Sonnet or Opus class); small local models miss real leaks.">Model</Label><Input value={f.judge_model || ""} onChange={(e) => set("judge_model", e.target.value)} /></div>

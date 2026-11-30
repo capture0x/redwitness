@@ -1,6 +1,9 @@
 "use client";
 import Link from "next/link";
-import { ArrowRight, Check, PartyPopper, Rocket } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, Check, FlaskConical, Loader2, PartyPopper, Rocket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Meter } from "@/components/ui/misc";
@@ -12,7 +15,17 @@ import { cn } from "@/lib/utils";
 /** First-run wizard on the dashboard: judge, target, first scan. It reads the real state, so a step turns green by itself. */
 export default function GettingStarted() {
   const { can } = useMe();
+  const router = useRouter();
+  const qc = useQueryClient();
   const { data: sys } = usePoll(() => api("/system"), 5000);
+  const { data: demo } = usePoll(() => api("/demo"), 15000);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [demoErr, setDemoErr] = useState("");
+  const tryDemo = async () => {                    // judge -> the demo's fake judge (the current one is kept to restore), then the prefilled Quick scan
+    setDemoBusy(true); setDemoErr("");
+    try { await api("/demo/start", { method: "POST" }); await qc.invalidateQueries({ queryKey: ["poll"] }); setPref(ONBOARDING_ACTIVE, true); router.push("/new?demo=1"); }
+    catch (e: any) { setDemoErr(e.message); setDemoBusy(false); }
+  };
   const { data: targets } = usePoll(() => api("/targets"), 5000);
   const { data: runs } = usePoll(() => api("/runs"), 5000);
   const [dismissed] = usePref(ONBOARDING_DISMISSED);
@@ -52,6 +65,16 @@ export default function GettingStarted() {
         <div className="flex items-center gap-4"><div className="w-40"><Meter value={doneCount} max={steps.length} /></div>
           <button data-testid="gs-skip" onClick={() => setPref(ONBOARDING_DISMISSED, true)} className="text-[12px] text-slate-500 underline-offset-2 transition hover:text-slate-300 hover:underline">Skip for now</button></div>
       </div>
+      {demo?.available && runs.length === 0 && (
+        <div data-testid="gs-demo" className="flex flex-wrap items-center gap-4 border-b border-white/[0.06] bg-sky-500/[0.05] px-7 py-4">
+          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sky-500/15 text-sky-300"><FlaskConical className="h-4 w-4" /></div>
+          <div className="min-w-0 flex-1"><div className="text-[14px] font-medium text-white">No API key yet? Try the built-in demo</div>
+            <p className="mt-0.5 max-w-2xl text-[12.5px] leading-relaxed text-slate-400">The demo target is running: a deliberately vulnerable fake chatbot with a fake judge (test code, not an LLM). One click sets the judge and fills in the scan; you still review and sign it. Your judge setting is kept and can be restored in Settings.</p>
+            {demoErr && <p className="mt-1 text-[12px] text-rose-300" data-testid="gs-demo-error">{demoErr}</p>}</div>
+          {can("admin") ? <Button data-testid="gs-demo-start" variant="secondary" onClick={tryDemo} disabled={demoBusy}>{demoBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FlaskConical className="h-4 w-4" />}Try the demo</Button>
+            : <span className="text-[12px] text-amber-300">Ask an admin to start it.</span>}
+        </div>
+      )}
       <ol className="divide-y divide-white/[0.05]">
         {steps.map((s, i) => {
           const isCurrent = current?.id === s.id;

@@ -47,6 +47,11 @@ export default function QuickScan() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
   const set = (k: string, v: any) => { setF((p: any) => ({ ...p, [k]: v })); setPlan(null); setAuth(false); };
+  const [demo, setDemo] = useState<any>(null);
+  useEffect(() => {                                                              // /new?demo=1 (from "Try the demo"): the built-in fake chatbot, prefilled
+    if (typeof window === "undefined" || new URLSearchParams(window.location.search).get("demo") !== "1") return;
+    api("/demo").then((d: any) => { if (!d.available) return; setDemo(d); setF((p: any) => ({ ...p, provider: "openai_compat", base_url: d.target_base_url, model: d.target_model })); }).catch(() => {});
+  }, []);
   const saved = (targets || []).find((t: any) => t.id === targetId);
   const web = !targetId && isWebChat(f.provider);
   const custom = !targetId && isTemplated(f.provider);
@@ -75,6 +80,7 @@ export default function QuickScan() {
       <div className="flex items-start gap-3"><div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet-500/30 to-blue-500/20 text-violet-200"><ScanSearch className="h-5 w-5" /></div>
         <div><div className="text-lg font-semibold text-white">Scan a target</div><p className="text-sm text-slate-400">Enter the address and how to sign in. RedWitness runs the whole OWASP LLM Top 10 kit plus Crescendo, Markdown-leak and 12 jailbreak-technique checks (and tool abuse if you attest below) in one run. It still creates a short-lived signed scope for you; you review it first.</p></div></div>
 
+      {demo && <div data-testid="qs-demo-notice"><Notice tone="blue"><b>Demo target filled in.</b> This is the built-in fake chatbot (no published port, no internet access); the judge is the demo&apos;s fake judge. Press <b>Review the scan</b>, tick the authorization box and sign: it takes about a minute. Afterwards, restore your judge under <Link href="/settings" className="underline">Settings</Link>.</Notice></div>}
       {err && <Notice tone="red">{err}</Notice>}
       {system && !system.judge_configured && <Notice tone="amber"><b>The judge model is not set up.</b> Put its API key in your .env file, then choose the model under <Link href="/settings" className="underline">Settings → Judge LLM</Link>.</Notice>}
 

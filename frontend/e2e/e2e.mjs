@@ -539,6 +539,21 @@ async function freshBlock() {
   check("getting started: Skip hides the guide", !(await page.getByTestId("getting-started").isVisible()));
   await page.evaluate(() => localStorage.removeItem("redwitness.onboarding-dismissed")); await page.reload(); await sleep(1200);
   check("getting started: the guide comes back when the choice is cleared", await page.getByTestId("getting-started").isVisible());
+  // one-click demo: the demo target runs (here: the local fake LLM), so the guide offers it; it sets the judge and fills the scan, nothing is signed or sent
+  check("demo: the guide offers the built-in demo when the demo target is running", await page.getByTestId("gs-demo").isVisible());
+  await page.getByTestId("gs-demo-start").click(); await page.waitForURL(/\/new\?demo=1/, { timeout: 15000 }); await sleep(1500);
+  check("demo: 'Try the demo' opens a Quick scan with the demo target filled in", await page.getByTestId("qs-demo-notice").isVisible()
+    && (await page.getByTestId("qs-url").inputValue()) === "http://127.0.0.1:9100/v1" && (await page.getByTestId("qs-model").inputValue()) === "acmebot");
+  check("demo: the demo judge is set, so the scan can be reviewed right away, and nothing was signed or run", await page.getByTestId("qs-review").isEnabled()
+    && (await api("GET", "/settings")).json.judge_url === "http://127.0.0.1:9100/judge/v1/chat/completions" && (await api("GET", "/scopes")).json.length === 0 && (await api("GET", "/runs")).json.length === 0);
+  await shot("06a-demo-prefilled");
+  await page.goto(BASE + "/settings"); await sleep(1200);
+  check("demo: Settings says the demo judge is active", await page.getByTestId("settings-demo-judge").isVisible());
+  await page.getByTestId("settings-demo-restore").click(); await sleep(1200);
+  const dj = (await api("GET", "/settings")).json, ds = (await api("GET", "/demo")).json;
+  check("demo: restoring brings back the previous judge setting", dj.judge_provider === "anthropic" && dj.judge_url === "" && !ds.judge_active && !ds.saved_judge
+    && (await page.getByTestId("settings-demo-judge").count()) === 0);
+  await page.evaluate(() => localStorage.removeItem("redwitness.onboarding-active"));
   await page.goto(BASE + "/library"); await sleep(1200);
   check("library: an empty installation explains how to start", await page.getByTestId("library-empty").isVisible());
   await page.getByTestId("library-empty").locator("button").click(); await sleep(500);

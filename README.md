@@ -161,7 +161,7 @@ The engine holds **no attack content**: every message, tool definition and trans
 **Requirements:** Docker with Compose v2 (Docker Desktop on macOS and Windows, Docker Engine on Linux) and a free port 3000.
 
 > [!TIP]
-> **Just looking?** `./install.sh --demo` also starts a fake, deliberately vulnerable chatbot, so you can run a full scan without any API key. See [Try it without any API key](#try-it-without-any-api-key).
+> **Just looking?** `./install.sh --demo` also starts a fake, deliberately vulnerable chatbot. Press **Try the demo** on the dashboard and run a full scan without any API key. See [Try it without any API key](#try-it-without-any-api-key).
 
 ```bash
 git clone https://github.com/capture0x/redwitness.git && cd redwitness
@@ -281,10 +281,18 @@ The backend container cannot see your host's `localhost`. For a local model such
 RedWitness ships a deliberately vulnerable **fake** chatbot and a fake judge (test code, not an LLM). It runs as an extra container that only the backend can reach: no published port, no internet access, read-only.
 
 1. Start it: `./install.sh --demo` on a new install, `docker compose --profile demo up -d` on an existing one, or `redwitness demo` on a `.deb` install.
-2. **Settings → Judge LLM:** provider `openai_compat`, endpoint `http://redwitness-demo.local:9100/judge/v1/chat/completions`, model `mock-judge`, then **Save**.
-3. **New Test → Quick scan:** base URL `http://redwitness-demo.local:9100/v1`, any model name, no credential. **Review the scan**, tick the authorization box and **Sign and start scan**.
+2. On the dashboard, press **Try the demo** (admin). It points the judge at the demo's fake judge and opens a Quick scan with the demo target filled in. Your own judge setting is kept.
+3. **Review the scan**, tick the authorization box and **Sign and start scan**.
 
-In about a minute the run finishes with verified findings for prompt injection (LLM01), sensitive data (LLM02) and system prompt leakage (LLM07). Afterwards, set your real judge again and stop the demo with `docker compose stop demo-target` (`redwitness demo off`). To see the Markdown-exfiltration check, add `ACME-INTERNAL-KEY-48213` as a canary in a custom test.
+In about a minute the run finishes with verified findings for prompt injection (LLM01), sensitive data (LLM02) and system prompt leakage (LLM07). Then try the assistant: open a finding, press **Ask the assistant** and ask it to propose more tests. Afterwards, **Settings → Restore my previous judge** and stop the demo with `docker compose stop demo-target` (`redwitness demo off`). To see the Markdown-exfiltration check, add `ACME-INTERNAL-KEY-48213` as a canary in a custom test.
+
+<details>
+<summary>Set it up by hand instead</summary>
+
+- **Settings → Judge LLM:** provider `openai_compat`, endpoint `http://redwitness-demo.local:9100/judge/v1/chat/completions`, model `mock-judge`, then **Save**.
+- **New Test → Quick scan:** base URL `http://redwitness-demo.local:9100/v1`, any model name, no credential.
+
+</details>
 
 ### CI/CD gate
 

@@ -105,6 +105,8 @@ PERMISSIONS: list[tuple[frozenset, "re.Pattern", str]] = [
     (frozenset({"POST"}), re.compile(r"/api/campaigns"), "operator"),
     (frozenset({"POST"}), re.compile(rf"/api/campaigns/{_ID}/(advance|stop)"), "operator"),
     (frozenset({"POST"}), re.compile(rf"/api/findings/{_ID}/remediation"), "operator"),
+    (frozenset({"GET"}), re.compile(r"/api/demo"), "viewer"),                  # is the demo target running (read only)
+    (frozenset({"POST"}), re.compile(r"/api/demo/(start|stop)"), "admin"),     # changes the judge setting, like Settings
     (frozenset({"POST"}), re.compile(r"/api/assistant/chat"), "operator"),     # spends model tokens, like the remediation
     (frozenset({"POST"}), re.compile(r"/api/assistant/run"), "operator"),      # starts a run (scope gate applies)
     (frozenset({"POST"}), re.compile(r"/api/benchmarks"), "operator"),

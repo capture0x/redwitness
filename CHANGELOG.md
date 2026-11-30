@@ -2,6 +2,17 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## [1.6.0](https://github.com/capture0x/redwitness/releases/tag/v1.6.0) - 2026-11-29
+
+### Added
+
+- **One-click demo.** When the demo target runs (`./install.sh --demo`, `redwitness demo`), the getting-started guide on the dashboard offers **Try the demo**. It points the judge at the demo's fake judge and opens a Quick scan with the demo target filled in. You still review and sign the scan yourself. Your judge setting is kept, and **Settings → Restore my previous judge** brings it back (a judge you changed by hand in the meantime is left alone). Admins only, like the other judge settings.
+
+### Tested
+
+- Backend: 5 new tests (status, start, restore, a judge changed by hand, roles, the demo not running).
+- Isolated end-to-end: the guide offers the demo, the button fills in the scan without signing or sending anything, and restoring brings back the previous judge.
+
 ## [1.5.0](https://github.com/capture0x/redwitness/releases/tag/v1.5.0) - 2026-11-29
 
 ### Added
