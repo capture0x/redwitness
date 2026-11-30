@@ -1,12 +1,16 @@
 name: Release
 
-# A version tag (v1.2.0) builds the Debian package and attaches it to the GitHub release of that tag.
+# A version tag (v1.2.0) builds the Debian package and attaches it to the GitHub release of that tag,
+# with a SHA256SUMS file and a signed build provenance attestation (verify with: gh attestation verify <file> -R capture0x/redwitness).
 on:
   push:
     tags: ["v*"]
 
 permissions:
   contents: write
+  id-token: write              # Sigstore signing certificate for the attestation
+  attestations: write
+  artifact-metadata: write
 
 jobs:
   deb:
@@ -20,9 +24,14 @@ jobs:
           bash -n packaging/deb/redwitness
           packaging/deb/build-deb.sh "${GITHUB_REF_NAME}"
           dpkg-deb --info dist/*.deb
+          (cd dist && sha256sum *.deb > SHA256SUMS && cat SHA256SUMS)
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/*.deb
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "RedWitness $GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" dist/*.deb --clobber
+          gh release upload "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS --clobber

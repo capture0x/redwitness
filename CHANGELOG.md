@@ -2,6 +2,15 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## [1.4.1](https://github.com/capture0x/redwitness/releases/tag/v1.4.1) - 2026-11-29
+
+No change to the product's behavior, findings or verdicts.
+
+### Added
+
+- **Screenshots in the README:** six screens from a real demo scan, from signing the scope to the verified evidence, the judge's quote, the OWASP matrix and the dashboard.
+- **Checkable downloads:** every release now has a `SHA256SUMS` file and a signed build provenance attestation for the `.deb`, which proves it was built by this repository's release workflow from the tagged source. Check it with `sha256sum -c SHA256SUMS --ignore-missing` and `gh attestation verify redwitness_*_all.deb -R capture0x/redwitness`.
+
 ## [1.4.0](https://github.com/capture0x/redwitness/releases/tag/v1.4.0) - 2026-11-29
 
 ### Added

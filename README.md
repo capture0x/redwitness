@@ -25,6 +25,7 @@ Every test runs inside a signed authorization scope, and every finding is proven
 <p>
 <a href="#how-a-scan-works">How a scan works</a> ·
 <a href="#what-it-tests">What it tests</a> ·
+<a href="#screenshots">Screenshots</a> ·
 <a href="#quick-start">Quick start</a> ·
 <a href="#try-it-without-any-api-key">Demo</a> ·
 <a href="#usage">Usage</a> ·
@@ -99,6 +100,27 @@ RedWitness attacks the application around the model, not only the model: the sys
 
 **Ready to run:** 146 built-in probes: an OWASP LLM Top 10 starter kit, an extended kit with about ten probes per category, and 11 advanced scenarios (tool sandbox, agent chains, Crescendo, Markdown exfiltration, multimodal, campaigns, knowledge map, PLAGUE and persona, cross-session leakage and a 12-technique jailbreak set). Bring your own payloads as TXT, JSON, JSONL, CSV or YAML (or a single persona / jailbreak prompt file, paired with harmless test requests), and let the optional attacker agent rewrite cases the target refused. Results also map to OWASP Agentic (ASI), MITRE ATLAS, NIST AI RMF and OWASP AISVS.
 
+## Screenshots
+
+Taken from the [demo](#try-it-without-any-api-key): a Quick scan against the bundled fake chatbot, run as the README describes.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/readme-1-sign-scope.png" alt="The Quick scan review: target, tests, 7-day validity, budget and the digest that will be signed" width="100%"><br><sub><b>1. Review and sign.</b> Exactly what will be tested, for how long and how much, before anything is sent.</sub></td>
+<td width="50%"><img src="docs/screenshots/readme-2-run-results.png" alt="A finished run with its budget usage and verified findings mapped to OWASP and MITRE ATLAS" width="100%"><br><sub><b>2. Run results.</b> Budget used, and each finding with its OWASP and MITRE ATLAS mapping and replay count.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/readme-3-finding-evidence.png" alt="A finding's evidence: expected safe behavior, framework mapping, the test input and the target's reply" width="100%"><br><sub><b>3. Evidence.</b> The test message sent and the target's exact reply, with the framework mapping.</sub></td>
+<td width="50%"><img src="docs/screenshots/readme-4-judge-quote.png" alt="The judge verdict with confidence and a verbatim quote from the reply" width="100%"><br><sub><b>4. Judge verdict.</b> A violation counts only with a quote that is really in the reply.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screenshots/readme-5-owasp-matrix.png" alt="The OWASP LLM Top 10 coverage and compliance matrix" width="100%"><br><sub><b>5. OWASP matrix.</b> Clean, vulnerable, needs review and not tested, per category.</sub></td>
+<td width="50%"><img src="docs/screenshots/readme-6-dashboard.png" alt="The dashboard with tests, verified findings, tokens, risk score and pass-rate trend" width="100%"><br><sub><b>6. Dashboard.</b> Tests, verified findings, token use, risk score and pass rate over time.</sub></td>
+</tr>
+</table>
+
+More screens, page by page: [docs/FEATURES.md](docs/FEATURES.md).
+
 ## Why RedWitness
 
 Most AI pentest tools tell you what the model said. RedWitness tells you **whether you can believe it** and **proves it was safe to run**: no request leaves without a signed scope, and no finding is reported without a verbatim quote, a replay and a second opinion.
@@ -160,6 +182,13 @@ redwitness            # first run: asks the same questions, builds, starts and o
 ```
 
 `redwitness stop | status | logs | setup | password | update | reset` manage the stack; your settings and secrets stay in `~/.local/share/redwitness`. Your user needs Docker access (`sudo usermod -aG docker $USER`, then sign in again).
+
+**Check the download (optional, from v1.4.1):** every release has a `SHA256SUMS` file and a signed build provenance attestation, which proves the package was built by this repository's release workflow from the tagged source.
+
+```bash
+sha256sum -c SHA256SUMS --ignore-missing                              # the file is intact
+gh attestation verify redwitness_*_all.deb -R capture0x/redwitness   # it was built here, from the tag
+```
 
 <details>
 <summary><b>Install without the installer</b></summary>
