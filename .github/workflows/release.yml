@@ -33,5 +33,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "RedWitness $GITHUB_REF_NAME" --generate-notes
+          # release notes: this version's section of CHANGELOG.md (falls back to GitHub's generated notes when there is none)
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## \[/{if(f)exit; if(index($0,"## ["v"]")==1){f=1;next}} f' CHANGELOG.md > notes.md
+          if [ -s notes.md ]; then printf '\n**Full changelog:** https://github.com/%s/blob/main/CHANGELOG.md\n' "$GITHUB_REPOSITORY" >> notes.md; NOTES=(--notes-file notes.md); else NOTES=(--generate-notes); fi
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "RedWitness $GITHUB_REF_NAME" "${NOTES[@]}"
           gh release upload "$GITHUB_REF_NAME" dist/*.deb dist/SHA256SUMS --clobber
