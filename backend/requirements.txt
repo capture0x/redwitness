@@ -1,4 +1,4 @@
-fastapi>=0.118
+fastapi>=0.165.0
 uvicorn>=0.30
 pydantic>=2
 psycopg[binary]>=3.3.9
