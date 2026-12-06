@@ -17,7 +17,7 @@ Found in an end-to-end check against real local models (llama3.2, mistral, qwen2
 
 ### Changed
 
-- **Dependency updates.** Backend minimums: fastapi 0.165.1, uvicorn 0.55, httpx 0.29, anthropic 2.16, defusedxml 0.7.1. Frontend: Next.js 16.5.0, recharts 3.11.3, postcss 8.5.34, autoprefixer 10.7.1, JetBrains Mono 5.3.1.
+- **Dependency updates.** Backend minimums: fastapi 0.165.1, uvicorn 0.55, httpx 0.29, anthropic 2.17, defusedxml 0.7.1. Frontend: Next.js 16.5.0, recharts 3.11.3, postcss 8.5.34, autoprefixer 10.7.1, JetBrains Mono 5.3.1.
 - **Dependabot no longer proposes major versions** (for example Tailwind CSS 4 or @xyflow/react 13). They need code changes and are upgraded by hand as their own change.
 
 ### Tested
