@@ -32,8 +32,17 @@ export const requestUrl = (provider: string, base: string) => {
   return b.endsWith("/chat/completions") ? b : b + "/chat/completions";
 };
 
+// Same guess as the backend's targetcfg.is_local_host (no DNS): loopback/private IPs, localhost, *.local, host.docker.internal and single-label
+// names ("ollama", "backend"), which are Docker/Compose services or LAN names, never public hosts. The operator can still change the checkbox.
 export const looksLocal = (u: string) => {
-  try { const h = new URL(u).hostname; return h === "localhost" || h.endsWith(".local") || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h) || h === "::1" || h === "[::1]"; } catch { return false; }
+  try {
+    const h = new URL(u).hostname.toLowerCase().replace(/\.$/, "");
+    if (!h) return false;
+    if (h === "localhost" || h === "host.docker.internal" || h.endsWith(".local")) return true;
+    if (/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)/.test(h)) return true;
+    if (h.startsWith("[")) return /^\[(::1|f[cd][0-9a-f]{0,2}:|fe[89ab][0-9a-f]?:)/.test(h);
+    return !/^\d+(\.\d+){3}$/.test(h) && !h.includes(".");
+  } catch { return false; }
 };
 
 export const AUTH_LABEL: Record<string, string> = { bearer: "API key / Bearer token", cookie: "Cookie / session", header: "Custom header", oauth: "OAuth 2.0", none: "No credential (extra headers only)" };

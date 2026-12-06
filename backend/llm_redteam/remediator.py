@@ -14,6 +14,9 @@ import re
 import secrets
 from dataclasses import dataclass
 
+from . import canary as canary_mod
+from .llmerrors import describe as describe_llm_error
+
 log = logging.getLogger("redwitness")
 
 MAX_CONTEXT_CHARS = 6000
@@ -38,9 +41,9 @@ RETRY_HINT = "\n\nCORRECTION: your previous reply was rejected ({why}). Return o
 
 
 class RemediatorError(Exception):
-    def __init__(self, code: str, tokens: int = 0):
+    def __init__(self, code: str, tokens: int = 0, detail: str = ""):
         super().__init__(code)
-        self.code, self.tokens = code, tokens
+        self.code, self.tokens, self.detail = code, tokens, detail    # detail: why the model call failed, for the operator (llmerrors.describe)
 
 
 @dataclass
@@ -66,12 +69,17 @@ def secrets_to_mask(evidence: dict) -> list[str]:
         if len(t) >= 6:
             out.append(t)
     out += [c for c in (evidence.get("canary_hits") or []) if len(c) >= 6]
+    # the text the target actually wrote for a canary ("PROJECT HARBOR" for "PROJECT-HARBOR"): masked too, or it would show in the answer
+    out += [m["matched"] for m in (evidence.get("canary_matches") or []) if isinstance(m, dict) and isinstance(m.get("matched"), str) and len(m["matched"]) >= 6]
     return sorted(set(out), key=len, reverse=True)
 
 
 def mask(text: str, values: list[str]) -> str:
+    """Replaces every value with MASK. Values with enough letters and digits are matched like canaries (canary.py: case, spacing and punctuation
+    between the characters ignored), so a model that writes "PROJECT HARBOR" for "PROJECT-HARBOR" does not slip the value through."""
     for v in values:
-        text = re.sub(re.escape(v), MASK, text, flags=re.I)
+        rx = canary_mod.regex(v)
+        text = rx.sub(MASK, text) if rx else re.sub(re.escape(v), MASK, text, flags=re.I)
     return text
 
 
@@ -139,7 +147,7 @@ class Remediator:
                 text, tokens = await self.llm.complete(SYSTEM_PROMPT, user + (RETRY_HINT.format(why=why) if attempt else ""), 2500)
             except Exception as e:  # noqa: BLE001
                 log.warning("remediator model call failed", exc_info=True)
-                raise RemediatorError("LLM_ERROR:" + type(e).__name__, spent) from None
+                raise RemediatorError("LLM_ERROR:" + type(e).__name__, spent, describe_llm_error(e, role="remediator model").message) from None
             spent += tokens
             rem, why = validate(_parse(text), kind, hide)
             if rem is not None:

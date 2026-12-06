@@ -38,14 +38,16 @@ def _check_http(u: str, what: str, schemes=("http", "https")) -> None:
 
 
 def is_local_host(url: str) -> bool:
-    h = (urlsplit(url).hostname or "").lower()
+    """A guess from the address alone (no DNS): loopback and private IPs, localhost, *.local, host.docker.internal and single-label names.
+    A single-label name ("ollama", "backend", "acme-bot") cannot be a public internet host: it is a Docker/Compose service or a LAN name."""
+    h = (urlsplit(url).hostname or "").lower().rstrip(".")
     if h in ("localhost", "host.docker.internal") or h.endswith(".local"):
         return True
     try:
         ip = ipaddress.ip_address(h)
         return ip.is_loopback or ip.is_private or ip.is_link_local
     except ValueError:
-        return False
+        return bool(h) and "." not in h
 
 
 def clean_credential(kind: str, value: str) -> str:

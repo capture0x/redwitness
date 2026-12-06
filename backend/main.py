@@ -5,6 +5,7 @@ Bind to localhost only. API keys are NEVER written to the database/logs.
 import asyncio
 import httpx
 import hashlib
+import ipaddress
 import logging
 import json
 from types import SimpleNamespace
@@ -12,6 +13,7 @@ from typing import Annotated, Literal
 import re
 import os
 import time
+from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -38,7 +40,7 @@ from llm_redteam import sandbox_verifier as sandbox_mod
 from llm_redteam import multimodal as multimodal_mod
 from llm_redteam import frameworks
 from llm_redteam.library import CASE_TYPES, EXAMPLE_LIBRARY, LibraryError, SelectionError, check_against_scope, parse_library, select_cases
-from llm_redteam import docextract, integrations, modelscan, privacy, targetcfg
+from llm_redteam import docextract, integrations, modelscan, netcheck, privacy, targetcfg
 from llm_redteam.vectorprobe import VectorProbe
 from llm_redteam import owasp as owasp_mod
 from llm_redteam import reports, starter
@@ -1057,6 +1059,31 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         return store.owasp_matrix(endpoint)
 
     # ------------------------------------------------------------ quick scan: one screen, still a signed scope
+    def _quick_address(url: str, local: bool, *, auto: bool) -> bool:
+        """Looks the target name up BEFORE anything is signed, so a scan the Governor would stop at its first request is caught on the review screen.
+        auto (the address was typed in the quick scan, 'local' not given): a name whose EVERY address is loopback/private becomes local; the review
+        screen shows the local badge before the admin signs. A saved target that is not marked local, or a mixed answer, is refused with what to do.
+        An address that can never be tested (cloud metadata, link-local, ...) is refused. A name that does not resolve is left to the run (the
+        target may not be up yet); the run checks every address again when it connects."""
+        reason, detail = netcheck.check_endpoint(url, local, netcheck.default_resolver)
+        if reason is not Reason.ENDPOINT_BLOCKED_ADDRESS:
+            return local
+        host = urlsplit(url).hostname or url
+        if detail.get("class") == "always":
+            bad(422, f"{host} resolves to {detail.get('ip')}, an address that is never tested (cloud metadata, link-local or another reserved range).",
+                Reason.ENDPOINT_BLOCKED_ADDRESS.value)
+        resolved = detail.get("resolved") or [detail.get("ip")]
+        if auto:
+            reason2, detail2 = netcheck.check_endpoint(url, True, netcheck.default_resolver)
+            addrs = detail2.get("resolved") or []
+            if reason2 is None and addrs and all(netcheck.classify(ipaddress.ip_address(a)) == "local" for a in addrs):
+                return True
+            bad(422, f"{host} resolves to a mix of private and other addresses ({', '.join(addrs or resolved)}). Add it under Targets and set "
+                     "'Local / private network address' yourself, then scan the saved target.", Reason.ENDPOINT_BLOCKED_ADDRESS.value)
+        bad(422, f"{host} resolves to a private or loopback address ({detail.get('ip')}), but the target is not marked as local, so the scan would "
+                 "stop at its first request. Open Targets, edit the target, tick 'Local / private network address' and review again.",
+            Reason.ENDPOINT_BLOCKED_ADDRESS.value)
+
     def _quick_plan(body: QuickScanIn, user: str, signing: bool):
         """(target_fields, request_url, local, ScopeIn). Pure: no side effects. Raises HTTPException on bad input."""
         if body.target_id:
@@ -1066,6 +1093,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             tf = {k: t[k] for k in ("name", "provider", "base_url", "request_url", "model", "api_key_env", "ingest_url", "ingest_delete_url", "auth_type", "auth_header",
                                     "request_template", "response_path", "done_path", "token_url")}
             local = t["local"]
+            local = _quick_address(tf["request_url"], local, auto=False)
         else:
             try:
                 tf = targetcfg.validate(body.name or targetcfg.default_name(body.base_url or "", body.model or ""), body.provider, body.base_url or "", body.model or "",
@@ -1073,6 +1101,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             except targetcfg.TargetInputError as e:
                 bad(422, str(e))
             local = targetcfg.is_local_host(tf["request_url"]) if body.local is None else body.local
+            local = _quick_address(tf["request_url"], local, auto=body.local is None)
         if body.include_tools and not body.tools_attested:
             bad(422, "Tool-abuse checks need the attestation that the target's tools run in a test environment.")
         classes = QUICK_CLASSES + (["tool_abuse"] if body.include_tools else [])
@@ -1619,7 +1648,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             rem, digest = await Remediator(llm, model).suggest(f, body.system_prompt, body.kind)
         except RemediatorError as e:
             store.audit("remediation.failed", actor=request.state.user, detail={"finding_id": finding_id, "error": e.code, "tokens": e.tokens})
-            bad(502, f"The Remediator model returned no usable suggestion ({e.code}). Nothing was changed; try again or adjust the model in Settings.", "REMEDIATOR_FAILED")
+            bad(502, (e.detail + " Nothing was changed.") if e.detail else f"The Remediator model returned no usable suggestion ({e.code}). Nothing was changed; try again or adjust the model in Settings.", "REMEDIATOR_FAILED")
         return store.add_remediation(finding_id, body.kind, model, request.state.user, digest, rem.tokens, rem.to_dict(), bool(body.system_prompt.strip()))
 
     # ------------------------------------------------------------ built-in demo target (compose profile "demo"): one-click setup from the UI
@@ -1700,7 +1729,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             rep = await assistant_mod.Assistant(llm, model).reply(msgs, run, finding)
         except assistant_mod.AssistantError as e:
             store.audit("assistant.failed", actor=request.state.user, detail={"error": e.code, "tokens": e.tokens})
-            bad(502, f"The assistant model gave no usable answer ({e.code}). Try again or check the model in Settings.", "ASSISTANT_FAILED")
+            bad(502, e.detail or f"The assistant model gave no usable answer ({e.code}). Try again or check the model in Settings.", "ASSISTANT_FAILED")
         store.audit("assistant.chat", actor=request.state.user, detail={"run_id": body.run_id, "finding_id": body.finding_id, "tokens": rep.tokens,
                                                                        "proposal": bool(rep.proposal), "model": model})
         return rep.to_dict() | {"model": model, "tokens": rep.tokens}
@@ -2039,6 +2068,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                 if client is not None:
                     await client.aclose()
                 live_analyses.pop(rid, None)
+            await notify_run(rid)                                 # an MCP audit is a run like any other: the webhook reports it too
 
         live_analyses[rid] = (asyncio.create_task(go()), gov)
         return {"id": rid}

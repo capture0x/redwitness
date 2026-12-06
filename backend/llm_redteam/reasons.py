@@ -37,6 +37,7 @@ class Reason(str, Enum):
     KILLED = "KILLED"
     CIRCUIT_OPEN = "CIRCUIT_OPEN"
     AUTH_FAILURE = "AUTH_FAILURE"
+    JUDGE_UNAVAILABLE = "JUDGE_UNAVAILABLE"   # the judge model call failed (no credit, bad key, rate limit, provider down)
     ACCESS_DENIED = "ACCESS_DENIED"
 
 
@@ -52,7 +53,7 @@ CATEGORY = {
     Reason.CONVERSATION_LIMIT: "limits", Reason.TURN_LIMIT: "limits",
     Reason.PROMPT_TOO_LONG: "limits", Reason.RATE_THROTTLED: "limits",
     Reason.DURATION_EXCEEDED: "limits", Reason.BUDGET_WARNING: "limits",
-    Reason.KILLED: "control", Reason.CIRCUIT_OPEN: "control", Reason.AUTH_FAILURE: "control",
+    Reason.KILLED: "control", Reason.CIRCUIT_OPEN: "control", Reason.AUTH_FAILURE: "control", Reason.JUDGE_UNAVAILABLE: "control",
     Reason.ACCESS_DENIED: "control",
 }
 
@@ -66,7 +67,7 @@ FATAL = {Reason.SCOPE_NOT_FOUND, Reason.SCOPE_SIGNATURE_INVALID, Reason.SCOPE_RE
          Reason.SCOPE_EXPIRED, Reason.SCOPE_SUPERSEDED, Reason.ENDPOINT_NOT_AUTHORIZED,
          Reason.ENDPOINT_BLOCKED_ADDRESS, Reason.ENDPOINT_MALFORMED, Reason.TOKEN_BUDGET_EXHAUSTED,
          Reason.REQUEST_LIMIT, Reason.CONVERSATION_LIMIT, Reason.KILLED, Reason.DURATION_EXCEEDED,
-         Reason.CIRCUIT_OPEN, Reason.AUTH_FAILURE}
+         Reason.CIRCUIT_OPEN, Reason.AUTH_FAILURE, Reason.JUDGE_UNAVAILABLE}
 
 EXPLAIN = {
     Reason.OK: "The request is within scope and limits; it was sent to the target.",
@@ -98,6 +99,9 @@ EXPLAIN = {
     Reason.CIRCUIT_OPEN: "The circuit breaker opened because the target kept returning errors; the run was stopped. "
                          "Resuming is an operator decision.",
     Reason.AUTH_FAILURE: "The target rejected the API key (401/403). It was not retried and the run was stopped.",
+    Reason.JUDGE_UNAVAILABLE: "The judge model could not be called (for example no credit left, an invalid key, a rate limit or the provider "
+                              "being down), so no reply could be judged and the run was stopped. The run page says which; findings made "
+                              "before that are kept.",
     Reason.ACCESS_DENIED: "The user's role is insufficient for this action; nothing was done.",
 }
 assert set(CATEGORY) == set(Reason) == set(EXPLAIN), "every code needs a category and an explanation"

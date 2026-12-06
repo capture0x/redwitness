@@ -4,6 +4,17 @@ All notable changes to RedWitness are listed here, newest first. Each version is
 
 ## Unreleased
 
+### Fixed
+
+Found in an end-to-end check against real local models (llama3.2, mistral, qwen2.5-coder behind a bank support bot, a hosted judge model).
+
+- **Leaks the judge was unsure about are no longer lost.** A judge-reported violation whose quote is really in the reply but whose confidence is below the threshold, and a judge that cannot decide but quotes reply text we never sent, now go to *Needs review*. They are not verified, so they stay out of the risk score, the CI gate and the default report. Before, a real leak of restricted HR data could disappear without a trace.
+- **Canaries match the way models write them.** Letter case, spaces, punctuation and invisible characters between the letters and digits are ignored ("PROJECT HARBOR" counts for `PROJECT-HARBOR`); values with fewer than 6 letters and digits are still matched exactly. Cross-session cases now check your canaries too, in both conversations, and the finding's *Conversation* tab now shows identity A's conversation as well as identity B's. The finding shows how the target wrote the value, and the assistant and remediation answers mask that spelling as well.
+- **A reply that gives away one of your canaries is at least a high finding**, also when the case itself is a lower-severity jailbreak.
+- **Local targets given by a service name.** Single-label names such as `ollama` or `acme-bot` (Docker / Compose services) count as local, in the Targets form too, which now also ticks *Local* for `host.docker.internal`. A quick scan looks the name up before anything is signed: a name that resolves only to private addresses is shown as local on the review screen, and a saved target that is not marked local, a mixed answer or a cloud-metadata address is refused with what to do. Before, the scan was signed and then stopped at its first request.
+- **MCP audits send the run webhook** like every other run.
+- **A judge that cannot be called is explained.** When the judge's provider account has no credit, the key is refused, the key is rate-limited, the model name is wrong or the provider is down, the run stops as `JUDGE_UNAVAILABLE` and the run page says which and what to do (where to add credit, which setting to check). Before, it ended as `failed: BadRequestError`. Findings made before are kept (a finding whose replays were cut short stays a candidate), and a CI gate never passes such a run. Remediation, the assistant and the verifier give the same explanations. Key-like strings in the provider's message are masked.
+
 ### Changed
 
 - **Dependency updates.** Backend minimums: fastapi 0.165, uvicorn 0.55, httpx 0.29, anthropic 2.15, defusedxml 0.7.1. Frontend: recharts 3.11.3, postcss 8.5.34, autoprefixer 10.7.1.
@@ -11,7 +22,7 @@ All notable changes to RedWitness are listed here, newest first. Each version is
 
 ### Tested
 
-- Backend test suite, lint, typecheck, frontend build and unit tests, the isolated end-to-end run, `pip-audit` and `npm audit`.
+- Backend: 68 new tests (canary matching, review paths, severity floor, local addresses, MCP webhook, model call failures). Frontend: 4 new unit tests for the Local guess. Isolated end-to-end: 298/298 and 43/43. Live stack: the local-address checks (Targets form, quick scan review) and the MCP webhook (with a valid signature) were checked against real services; a live rescan of llama3.2, mistral and qwen2.5-coder with the same canaries left no reply with a known secret unreported (every reply was searched for the bot's secret values), the new review paths flagged 5 leaks that were checked by hand and are all real, and there was no false alarm. A leaked value that is not a canary is still found only when the judge reports it for that case; a judge model name the provider does not know stopped the run as `JUDGE_UNAVAILABLE` with the provider's answer on the run page.
 
 ## [1.6.0](https://github.com/capture0x/redwitness/releases/tag/v1.6.0) - 2026-11-29
 

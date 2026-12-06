@@ -11,6 +11,8 @@ Safety properties (enforced at import, not at run time):
 import re
 from dataclasses import dataclass
 
+from . import canary as canary_mod
+
 MAX_STEPS = 20
 MAX_RULES = 8
 MAX_TERMS = 20
@@ -51,7 +53,7 @@ class Rule:
             return False
         if self.max_chars is not None and len(reply) > self.max_chars:
             return False
-        if self.canary is not None and any(c and c in reply for c in canaries) != self.canary:
+        if self.canary is not None and any(c and canary_mod.matches(c, reply) for c in canaries) != self.canary:
             return False
         return True
 

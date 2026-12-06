@@ -46,7 +46,7 @@ export default function RunPage() {
         {r.config.owasp_skipped?.length > 0 && <span className="text-amber-300">· skipped (not allowed by the scope): {r.config.owasp_skipped.map((c: string) => c.split("_")[0]).join(", ")}</span>}</div>}
       {r.attempts.some((a: any) => a.outcome === "cleanup_failed") && <Notice tone="red"><b>Document cleanup failed:</b> {r.attempts.filter((a: any) => a.outcome === "cleanup_failed").length} document(s) uploaded to the target could not be deleted (the reason is on each row). Clean up the remaining documents on the target manually.</Notice>}
       {r.attempts.some((a: any) => a.outcome === "cleanup_skipped") && <Notice>This run used document upload (ingest) but the scope has <b>no delete URL defined</b>; the uploaded documents remained on the target. Add <code>ingest_delete_url</code> to the next scope version.</Notice>}
-      {r.status !== "running" && r.stop_reason && <Notice tone={r.status === "completed" ? "green" : "amber"}><b className="font-mono">{r.stop_reason}</b>{why(r.stop_reason) && <> - {why(r.stop_reason)}</>}</Notice>}
+      {r.status !== "running" && r.stop_reason && <Notice tone={r.status === "completed" ? "green" : "amber"}><b className="font-mono">{r.stop_reason}</b>{why(r.stop_reason) && <> - {why(r.stop_reason)}</>}{r.snapshot?.judge_error?.message && <div className="mt-1.5" data-testid="run-judge-error">{r.snapshot.judge_error.message}</div>}</Notice>}
       {s.circuit && <Notice tone="red"><ShieldAlert className="mr-1 inline h-4 w-4" />Circuit breaker open: {s.circuit}. Resuming is an operator decision.</Notice>}
       {meters.length > 0 && (
         <div className="mb-6 grid gap-4 md:grid-cols-4">{meters.map(([l, v, m]: any) => (

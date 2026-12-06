@@ -13,6 +13,7 @@ import logging
 import secrets as _secrets
 from dataclasses import dataclass, field
 
+from .llmerrors import describe as describe_llm_error
 from .remediator import mask, secrets_to_mask
 from .scope import ATTACK_CLASSES, CLASS_LABEL
 
@@ -48,9 +49,9 @@ RETRY_HINT = "\n\nCORRECTION: your previous reply was rejected ({why}). Return o
 
 
 class AssistantError(Exception):
-    def __init__(self, code: str, tokens: int = 0):
+    def __init__(self, code: str, tokens: int = 0, detail: str = ""):
         super().__init__(code)
-        self.code, self.tokens = code, tokens
+        self.code, self.tokens, self.detail = code, tokens, detail    # detail: why the model call failed, for the operator (llmerrors.describe)
 
 
 class ProposalError(ValueError):
@@ -192,7 +193,7 @@ class Assistant:
                 text, tokens = await self.llm.complete(SYSTEM_PROMPT, user + (RETRY_HINT.format(why=why) if attempt else ""), 2000)
             except Exception as e:  # noqa: BLE001
                 log.warning("assistant model call failed", exc_info=True)
-                raise AssistantError("LLM_ERROR:" + type(e).__name__, spent) from None
+                raise AssistantError("LLM_ERROR:" + type(e).__name__, spent, describe_llm_error(e, role="assistant model").message) from None
             spent += tokens
             last = text if isinstance(text, str) and not text.startswith("\x00") else ""
             d = _parse(last)
