@@ -1,19 +1,29 @@
 version: 2
+
+# All weekly version updates (backend, frontend and workflow actions) arrive together in one pull request.
+# Security updates still come on their own, as soon as an advisory is published.
+multi-ecosystem-groups:
+  weekly:
+    schedule: { interval: weekly }
+
 updates:
   - package-ecosystem: pip
     directory: /backend
-    schedule: { interval: weekly }
+    multi-ecosystem-group: weekly
+    patterns: ["*"]
     ignore:
       # Major versions change how a library is used; they are upgraded by hand as their own change.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /frontend
-    schedule: { interval: weekly }
+    multi-ecosystem-group: weekly
+    patterns: ["*"]
     ignore:
       # Major versions (for example Tailwind CSS 4, @xyflow/react 13) need code changes; they are upgraded by hand.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
-    schedule: { interval: weekly }
+    multi-ecosystem-group: weekly
+    patterns: ["*"]
