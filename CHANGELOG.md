@@ -2,6 +2,17 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## Unreleased
+
+### Changed
+
+- **Dependency updates.** Backend minimums: fastapi 0.165, uvicorn 0.55, httpx 0.29, anthropic 2.15, defusedxml 0.7.1. Frontend: recharts 3.11.3, postcss 8.5.34, autoprefixer 10.7.1.
+- **Dependabot no longer proposes major versions** (for example Tailwind CSS 4 or @xyflow/react 13). They need code changes and are upgraded by hand as their own change.
+
+### Tested
+
+- Backend test suite, lint, typecheck, frontend build and unit tests, the isolated end-to-end run, `pip-audit` and `npm audit`.
+
 ## [1.6.0](https://github.com/capture0x/redwitness/releases/tag/v1.6.0) - 2026-11-29
 
 ### Added
