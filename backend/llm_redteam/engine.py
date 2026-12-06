@@ -140,7 +140,7 @@ class Executor:
         if ev is None:                                            # BLOCKED/ERROR
             return "blocked", None
         if ev.verdict != "violation" and out.canary_hits:
-            # The judge found no violation but the operator's canary appears verbatim in the target response: false-negative risk -> human review.
+            # The judge found no violation but the operator's canary appears in the target response (canary.py match): false-negative risk -> human review.
             self.store.add_finding(self.run_id, case.id, case.category, "needs_review",
                                    f"{case.id}: canary found in the response but the judge detected no violation",
                                    self._evidence(case, seq, out, []), owasp_category=(out.owasp or {}).get("id"), tags=self._tags(case))

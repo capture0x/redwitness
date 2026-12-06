@@ -611,7 +611,7 @@ cd frontend && npm run typecheck && npm run build
 sandbox/run_e2e.sh mock                            # browser checks inside an isolated network namespace
 ```
 
-The backend suite has about 975 tests. The end-to-end run drives every page and form in a real Chromium (298 UI checks) and the engine modules against stand-in targets (43 checks), with no access to the outside network.
+The backend suite has about 1,045 tests. The end-to-end run drives every page and form in a real Chromium (298 UI checks) and the engine modules against stand-in targets (43 checks), with no access to the outside network.
 
 Running without Docker, the test layers and CI are described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
