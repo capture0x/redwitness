@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Bell, Boxes, Gavel, RefreshCcw, Save, Server, Swords, Wrench, ShieldAlert } from "lucide-react";
+import { Bell, Boxes, Download, Gavel, RefreshCcw, Save, Server, Swords, Wrench, ShieldAlert } from "lucide-react";
 import { api, usePoll } from "@/lib/api";
 import PageHeader, { Notice } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -111,6 +111,10 @@ export default function Settings() {
               <Row k="Judge LLM">{sys?.judge_configured ? <Badge tone="green">{sys.judge_provider} / {sys.judge_model}</Badge> : <Badge tone="red">not configured</Badge>}</Row>
               <Row k="Audit chain">{sys?.audit_chain_ok === false ? <Badge tone="red">BROKEN</Badge> : <Badge tone="green">intact</Badge>}</Row>
               <Row k="Signed-in user">{me ? `${me.username} · ${ROLE_LABEL[me.role]}` : "-"}</Row>
+              <div className="mt-4 space-y-2" data-testid="diagnostics">
+                <a href="/api/diagnostics" data-testid="diagnostics-download"><Button size="sm" variant="secondary"><Download className="h-4 w-4" />Download diagnostics</Button></a>
+                <Hint>A file to attach when you report a problem: version, platform, settings, the state of each service, table sizes and the last errors. API keys, passwords, target replies and findings are not in it; secrets in log lines are masked and URLs keep only their host. Read it before you share it.</Hint>
+              </div>
             </CardContent></Card>
         </div>
       </div>

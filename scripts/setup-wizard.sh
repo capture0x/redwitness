@@ -25,7 +25,9 @@ INTERACTIVE=0; [ "$ASSUME_YES" = 0 ] && [ -t 0 ] && INTERACTIVE=1
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 get_env() { grep -E "^$1=" .env | tail -n1 | cut -d= -f2- || true; }
 set_env() {
-  local k="$1" v="$2" tmp; tmp="$(mktemp .env.XXXXXX)"
+  local k="$1" v="$2" tmp
+  [ "$(grep -cE "^${k}=" .env)" = 1 ] && [ "$(get_env "$k")" = "$v" ] && return 0     # unchanged: leave .env exactly as it is
+  tmp="$(mktemp .env.XXXXXX)"
   grep -v "^${k}=" .env > "$tmp" || true
   printf '%s=%s\n' "$k" "$v" >> "$tmp"
   chmod 600 "$tmp"; mv "$tmp" .env

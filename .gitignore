@@ -21,3 +21,9 @@ frontend/tsconfig.tsbuildinfo
 # Built packages
 dist/
 browser-runner/node_modules/
+
+# test coverage data (pytest-cov)
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/

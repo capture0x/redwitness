@@ -24,6 +24,17 @@ body:
     validations:
       required: true
   - type: textarea
+    id: doctor
+    attributes:
+      label: Output of the doctor
+      description: "Run `redwitness doctor` (.deb) or `./scripts/doctor.sh` (in the RedWitness folder) and paste the output. It holds no keys or passwords."
+      render: shell
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics file
+      description: "If the app opens: Settings -> System status -> Download diagnostics (admin), read it, then drag the file here. API keys, passwords, target replies and findings are not in it."
+  - type: textarea
     id: logs
     attributes:
       label: Logs or screenshot
@@ -42,14 +53,15 @@ body:
       label: How do you run it?
       options:
         - Docker (install.sh or docker compose)
+        - .deb package (redwitness command)
         - Without Docker (development setup)
     validations:
       required: true
   - type: input
     id: env
     attributes:
-      label: OS and browser
-      placeholder: "Ubuntu 24.04, Firefox 130"
+      label: OS, CPU and browser
+      placeholder: "Ubuntu 24.04 x86_64, Firefox 130 (the doctor output shows the first two)"
   - type: checkboxes
     id: checks
     attributes:

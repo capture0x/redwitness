@@ -34,7 +34,7 @@ Priority: optional
 Architecture: all
 Installed-Size: $SIZE
 Depends: bash, coreutils, docker.io | docker-ce | docker-engine
-Recommends: docker-compose | docker-compose-v2 | docker-compose-plugin, xdg-utils
+Recommends: docker-compose-v2 | docker-compose-plugin | docker-compose (>= 2), xdg-utils
 Maintainer: RedWitness <https://github.com/capture0x/redwitness>
 Homepage: https://github.com/capture0x/redwitness
 Description: AI penetration testing platform for LLM applications

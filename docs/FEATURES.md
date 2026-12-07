@@ -20,6 +20,7 @@ This guide explains each part of RedWitness in detail: what it checks, how a res
 - [Cross-session leakage](#cross-session-leakage)
 - [Retest and run comparison](#retest-and-run-comparison)
 - [Assistant chat](#assistant-chat)
+- [Troubleshooting: doctor and diagnostics](#troubleshooting-doctor-and-diagnostics)
 
 ## OWASP LLM Top 10 compliance
 
@@ -478,3 +479,29 @@ The **Assistant** button (bottom right, operators and admins) opens a chat panel
 - **Model.** The assistant uses the *Attacker* model from Settings, or the judge when none is set. A model that does not answer in the expected JSON still gets its text shown, without a proposal. In the [demo](../README.md#try-it-without-any-api-key) a deterministic stand-in answers (not an LLM).
 
 *API: `POST /api/assistant/chat`, `POST /api/assistant/run`.*
+
+## Troubleshooting: doctor and diagnostics
+
+**Doctor.** `redwitness doctor` (.deb) or `./scripts/doctor.sh` (in the folder where you ran `install.sh`) checks, in order:
+
+- **Machine:** system, CPU architecture, memory (2 GB needed, 4 GB recommended).
+- **Docker:** installed, Compose v2 present and new enough for `up --wait-timeout`, daemon running and usable by your user, a `DOCKER_HOST` that points to a socket that no longer exists (often left by podman), free disk space for images (3 GB needed, 8 GB recommended).
+- **Configuration:** `.env` present and readable only by you, the database password, admin password, session secret and scope signing key present, the signing key well formed, an active key chosen when there are several, a judge key variable, sign-in not switched off.
+- **Running stack:** the database, API and web UI are running and healthy, the optional runners, the running version against the installed files (an update that was not applied), the web UI answering on its port, or another program holding that port.
+
+Each problem is shown with the command that fixes it. The doctor only reads: it changes nothing, sends nothing outside the machine and prints no secret. It exits with 1 when something failed, so it can be used in scripts. The Docker advice fits the system: Ubuntu's `docker-compose` package is the old v1, so it names `docker-compose-v2` there, and Debian 12 has no Compose v2 package, so it points to Docker's repository. A stack started under another compose project name is checked with `REDWITNESS_PROJECT=name` (or `COMPOSE_PROJECT_NAME`).
+
+**Diagnostics download.** *Settings -> System status -> Download diagnostics* (admin) saves one JSON file for a problem report:
+
+- version, Python, system, CPU architecture, whether it runs in a container;
+- the names (never the values) of the RedWitness variables that are set, and for each key variable named in Settings whether it is set;
+- the settings, with every URL reduced to its scheme and host;
+- the state of the stack (signing key, judge, sandbox, OCR, audit chain, live runs);
+- the PostgreSQL version, the database size and the row count of every table;
+- the last 200 warnings and errors from the application and the web server, with stack traces.
+
+API keys, passwords, cookies, target replies and findings are not in it. Log lines are masked before they are written to the file: the values of secret variables (keys, passwords, tokens, the database address), credential formats (the same ones a run looks for in replies), IBANs, card numbers and identity numbers, and everything in a URL after the host. Read the file before you share it. Each download is recorded in the audit log.
+
+*API: `GET /api/diagnostics` (admin).*
+
+**Install tests.** Every change to main is installed the way a user installs it (`.github/workflows/install.yml`): `install.sh` on Ubuntu 22.04, 24.04 and arm64, the `.deb` with apt on Ubuntu 22.04, 24.04, Debian 12 and Kali, the `redwitness` command end to end, and an upgrade from the last release on the same database, which must keep every row. Each install runs the demo scan and must produce verified findings, a PDF report, the diagnostics file and an intact audit chain.

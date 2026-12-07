@@ -28,6 +28,7 @@ Usage: redwitness [command]
   browser     start the browser runner for chatbots on a web page ("browser off" stops it)
   demo        start a fake, deliberately vulnerable chatbot to try RedWitness without any API key ("demo off" stops it)
   setup       change the judge key, the port or the sandbox runner
+  doctor      check Docker, the configuration and the running stack, and say how to fix each problem
   password    show the first admin password
   update      apply the installed package version and rebuild
   reset       stop and DELETE all data (database, findings, settings)
@@ -38,13 +39,32 @@ Workspace: $HOME_DIR   (.env there holds your secrets; back up REDWITNESS_SCOPE_
 EOF
 }
 
+# How to get Docker Engine and Compose v2 on this system. Ubuntu's and Debian's "docker-compose" package is the old v1 (no "docker compose"),
+# and Debian 12 has no Compose v2 package at all, so a generic "apt install docker-compose" would install something that does not work.
+docker_hint() {
+  local id="" like="" ver=""
+  if [ -r /etc/os-release ]; then
+    id="$(. /etc/os-release && echo "${ID:-}")"; like="$(. /etc/os-release && echo "${ID_LIKE:-}")"; ver="$(. /etc/os-release && echo "${VERSION_ID:-}")"
+  fi
+  case " $id $like " in
+    *" kali "*|*" parrot "*) echo "sudo apt install docker.io docker-compose" ;;
+    *" ubuntu "*) echo "sudo apt install docker.io docker-compose-v2" ;;
+    *" debian "*)
+      if [ "$id" = debian ] && [[ "${ver%%.*}" =~ ^[0-9]+$ ]] && [ "${ver%%.*}" -le 12 ]; then
+        echo "Debian $ver has no Compose v2 package: install Docker Engine with docker-compose-plugin from Docker's repository: https://docs.docker.com/engine/install/debian/"
+      else echo "sudo apt install docker.io docker-compose   (check afterwards that 'docker compose version' shows 2.x)"; fi ;;
+    *) echo "Install Docker Engine (or Docker Desktop) with Compose v2: https://docs.docker.com/get-docker/" ;;
+  esac
+}
+compose_v1_note() { command -v docker-compose >/dev/null 2>&1 && ! docker compose version >/dev/null 2>&1 && echo " (the 'docker-compose' installed here is the old v1; RedWitness needs v2, which is used as 'docker compose')"; true; }
+
 # Docker: a DOCKER_HOST that points to a socket that does not exist (for example a stopped podman) hides a working Docker.
 docker_ready() {
   if [ -n "${DOCKER_HOST:-}" ] && [[ "$DOCKER_HOST" == unix://* ]] && [ ! -S "${DOCKER_HOST#unix://}" ] && [ -S /var/run/docker.sock ]; then
     export DOCKER_HOST=unix:///var/run/docker.sock
   fi
-  command -v docker >/dev/null 2>&1 || die "Docker is not installed: sudo apt install docker.io docker-compose"
-  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is missing: sudo apt install docker-compose (or docker-compose-plugin)"
+  command -v docker >/dev/null 2>&1 || die "Docker is not installed. $(docker_hint)"
+  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is missing$(compose_v1_note). $(docker_hint)"
   if ! docker info >/dev/null 2>&1; then
     red "Cannot reach the Docker daemon."
     red "  Start it:              sudo systemctl enable --now docker"
@@ -98,6 +118,7 @@ start() {
   if ! compose up -d --build --wait --wait-timeout 600; then
     red "Something did not become healthy. Last lines of each service:"
     compose ps; compose logs --tail 20
+    red "For a checklist of what is wrong and how to fix it, run: redwitness doctor"
     die "Fix the problem above and run 'redwitness start' again (nothing was lost)."
   fi
   echo; bold "RedWitness is running: http://localhost:$(port)"
@@ -152,6 +173,7 @@ EOF
     if [ "${1:-}" = off ]; then profile_set remove browser; compose --profile browser stop browser-runner; echo "Browser runner stopped (it stays off after a restart)."
     else profile_set add browser; compose --profile browser up -d --build browser-runner && echo "Browser runner started: web page chat targets can now be scanned (it starts again with RedWitness)."; fi ;;
   setup)    sync_workspace; [ -e "$HOME_DIR/.env" ] || (cd "$HOME_DIR" && ./scripts/init-env.sh); (cd "$HOME_DIR" && ./scripts/setup-wizard.sh "$@"); echo "Apply with: redwitness restart" ;;
+  doctor)   sync_workspace; (cd "$HOME_DIR" && REDWITNESS_PROJECT="$PROJECT" ./scripts/doctor.sh) ;;
   password) [ -e "$HOME_DIR/.env" ] || die "No configuration yet. Run: redwitness"; echo "admin / $(grep -E '^REDWITNESS_ADMIN_PASSWORD=' "$HOME_DIR/.env" | cut -d= -f2-)   (if you changed it on the Users page, this one no longer works)" ;;
   update)   docker_ready; sync_workspace force; start; echo "$VERSION" > "$HOME_DIR/.running-version" ;;
   reset)

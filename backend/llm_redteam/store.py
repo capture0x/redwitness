@@ -260,6 +260,17 @@ class Store:
                 prev = r["hash"]
         return None
 
+    def diagnostics(self) -> dict:
+        """Server version, database size and the row count of every table: no row content."""
+        from psycopg import sql
+        with self.conn() as c:
+            version = c.execute("SHOW server_version").fetchone()["server_version"]
+            size = c.execute("SELECT pg_database_size(current_database()) AS b").fetchone()["b"]
+            names = [r["table_name"] for r in c.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name")]
+            counts = {n: c.execute(sql.SQL("SELECT count(*) AS n FROM {}").format(sql.Identifier(n))).fetchone()["n"] for n in names}
+        return {"server_version": version, "size_bytes": size, "tables": counts}
+
     def audit_list(self, category=None, code=None, run_id=None, limit=200) -> list[dict]:
         q, a = "SELECT * FROM audit WHERE reason_code IS NOT NULL", []
         for col, v in (("reason_category", category), ("reason_code", code), ("run_id", run_id)):
