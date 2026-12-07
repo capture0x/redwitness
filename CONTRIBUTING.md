@@ -52,7 +52,7 @@ Folders: `backend/` (FastAPI, engine, tests), `frontend/` (Next.js), `runner/` (
 ## Tests
 
 ```bash
-cd backend && pip install -r requirements-dev.txt && ruff check . && python -m pytest tests -q
+cd backend && pip install -r requirements-dev.txt && ruff check . && python -m pytest tests -q --cov --cov-fail-under=90
 cd frontend && npm ci && npm run typecheck && npm run build
 sandbox/run_e2e.sh mock                         # strict browser checks inside an isolated network namespace
 ```
@@ -64,7 +64,8 @@ sandbox/run_e2e.sh mock                         # strict browser checks inside a
 - Add a line under **Unreleased** in `CHANGELOG.md` for anything a user would notice. The release notes are written from it.
 - **Isolated E2E (`sandbox/`)** runs in a network namespace where only the `lo` interface remains (`unshare -rn`) and proves on every run that outside network access is impossible. It can also run with real local Ollama models (`sandbox/run_e2e.sh ollama`). Latest run output: [`docs/e2e-run/`](docs/e2e-run/).
 - **Module E2E (`sandbox/e2e_modules.py`)** runs after the UI test and drives Defense efficacy, reasoning chains and sandboxed verification through the real HTTP API with the real runner process. No model and no API key needed.
-- **CI** (`.github/workflows/ci.yml`): backend (PostgreSQL service, Python 3.12 and 3.14), UI (`npm ci`, typecheck, build), `pip-audit` and `npm audit --omit=dev`. Dependabot runs weekly.
+- **Robustness test (`backend/tests/test_fuzz_api.py`)** sends malformed, oversized and wrongly typed input to every API route. A new route is covered automatically; it must never answer with a server error or a traceback.
+- **CI** (`.github/workflows/ci.yml`): backend (PostgreSQL service, Python 3.12 and 3.14) with a coverage floor of 90%, UI (`npm ci`, typecheck, build), `pip-audit` and `npm audit --omit=dev`. **CodeQL** (`.github/workflows/codeql.yml`) scans the Python and TypeScript code on every push and pull request. Dependabot sends its weekly updates together in one pull request.
 
 ## Code style
 

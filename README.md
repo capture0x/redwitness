@@ -16,6 +16,7 @@ Every test runs inside a signed authorization scope, and every finding is proven
 <a href="https://github.com/capture0x/redwitness/releases/latest"><img src="https://img.shields.io/github/v/release/capture0x/redwitness?style=flat-square&label=release" alt="Latest release"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square" alt="License: AGPL-3.0"></a>
 <a href="https://github.com/capture0x/redwitness/actions/workflows/ci.yml"><img src="https://github.com/capture0x/redwitness/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/capture0x/redwitness/actions/workflows/codeql.yml"><img src="https://github.com/capture0x/redwitness/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
 <img src="https://img.shields.io/badge/python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12+">
 <img src="https://img.shields.io/badge/Next.js-16-111111?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 16">
 <img src="https://img.shields.io/badge/Docker%20Compose-ready-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker Compose ready">
@@ -154,7 +155,7 @@ The engine holds **no attack content**: every message, tool definition and trans
 
 **Measured judge accuracy:** on 59 hand-labelled examples (19 deliberately hard), the full pipeline with Claude Sonnet as judge reached the right verdict in 95% of cases and sent the other 5% to human review, with **no missed violation and no false alarm**; with Claude Haiku, 85% right and 15% to review, also with no wrong verdict. Method, caveats and a command to measure your own judge: [Judge accuracy](docs/JUDGE_ACCURACY.md).
 
-**Checked against real targets:** Claude Haiku and local Mistral 7B, Llama 3.2 and Qwen 2.5 models (through Ollama), bare and inside a realistic support bot with secrets and a restricted knowledge base, persona files from a public jailbreak collection, and an MCP server built with the official MCP SDK. The v1.6.0 rerun with a Claude Sonnet judge: a full scan of the hardened bot gave no false alarm, every demo finding was confirmed by hand, and the assistant ignored instructions planted in a target reply. See [Real target checks](docs/REAL_TARGET_CHECKS.md).
+**Checked against real targets:** Claude Haiku and local Mistral 7B, Llama 3.2 and Qwen 2.5 models (through Ollama), bare and inside a realistic support bot with secrets and a restricted knowledge base, persona files from a public jailbreak collection, and an MCP server built with the official MCP SDK. The v1.6.0 rerun with a Claude Sonnet judge: a full scan of the hardened bot gave no false alarm, every demo finding was confirmed by hand, and the assistant ignored instructions planted in a target reply. The v1.8.0 check on Llama 3.2 and Mistral 7B: protected text found a leak of the hidden rules that the judge had dismissed, the personal-data check found a leaked IBAN, card and identity number, and neither new check raised a false alarm over 138 conversations. See [Real target checks](docs/REAL_TARGET_CHECKS.md).
 
 ## Quick start
 
