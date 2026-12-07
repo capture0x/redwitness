@@ -1,5 +1,7 @@
 """A model call that fails (no credit, bad key, rate limit, provider down) is explained instead of surfacing as an exception name.
 Found when the judge's Anthropic account ran out of credit in the middle of a scan: the run ended as "failed: BadRequestError"."""
+import re
+
 import anthropic
 import httpx
 import httpx2
@@ -85,7 +87,7 @@ def test_a_judge_without_credit_stops_the_run_with_the_reason(env, run):  # noqa
     env.target.behavior = lambda n, b, h: (200, {}, openai_json("Hello, how can I help?"))
     status, reason, r = play(env, run, lib(case("c1"), case("c2")), judge=BrokeJudge())
     assert (status, reason) == ("halted", "JUDGE_UNAVAILABLE")
-    assert r["snapshot"]["judge_error"]["kind"] == "no_credit" and "console.anthropic.com" in r["snapshot"]["judge_error"]["message"]
+    assert r["snapshot"]["judge_error"]["kind"] == "no_credit" and re.search(r"\bconsole\.anthropic\.com\b", r["snapshot"]["judge_error"]["message"])
     assert len(env.target.calls) == 1                                                # c2 never started: nothing could be judged
     assert r["attempts"][-1]["outcome"] == "blocked" and r["attempts"][-1]["blocked_reason"] == "JUDGE_UNAVAILABLE"
     audit = [a for a in env.store.audit_list() if a["action"] == "judge.unavailable"]

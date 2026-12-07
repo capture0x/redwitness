@@ -118,3 +118,13 @@ def test_every_card_network_is_recognised(prefix, length, network):
 def test_card_shaped_numbers_with_a_wrong_length_or_prefix_are_not_cards():
     assert piiscan.card_network("4" * 15) is None and piiscan.card_network("1" + "0" * 15) is None
     assert piiscan.find(_luhn("4444444444444444"[:15]), "") == []     # Luhn passes, but almost all one digit: not real data
+
+
+# ---------------------------------------------------------------- bundled templates
+def test_template_ids_are_an_allowlist_not_a_path():
+    from llm_redteam import starter
+    assert all(starter.template_text(t["id"]) for t in starter.list_templates())
+    for bad in ["../starter_kit/owasp/LLM01_PromptInjection", "/etc/passwd", "ADV_crescendo/../../x", "LLM01 PromptInjection", "LLM01\x00", "",
+                starter.COMBINED_ID, starter.EXTENDED_ID, "ADV_" + "x" * 200, "EXT_missing"]:
+        with pytest.raises(KeyError):
+            starter.template_text(bad)

@@ -7,6 +7,11 @@ All notable changes to RedWitness are listed here, newest first. Each version is
 ### Fixed
 
 - **A NUL character in a request no longer causes a server error.** Found by the new robustness test: an id, query value or JSON string holding a NUL character (`%00`, `\u0000`) reached the database, which cannot store it, and the API answered 500 on 87 of 4,893 malformed requests (runs, libraries, scopes, campaigns, users, CI tokens, defense tests). Such a request is now refused with a 400 that says why, before the identity check and before any database access. A value the database cannot store for another reason is a 400 as well. Nothing was stored or exposed by the old behavior.
+- **CodeQL findings, first scan (8).** Each was checked by hand:
+  - Bundled template ids are now an allowlist (letters, digits, underscore, and one of the bundled files). The old check already refused `/` and `..`, so no file outside the kit could be read; it was rewritten to accept only what is known.
+  - The demo target's four reply-parsing regular expressions could take very long on a crafted, very long input; they now run in linear time. This only ever affected the demo target, not RedWitness itself.
+  - The theme script in the page head now holds the storage key as a plain literal. The old code inserted a constant, never user data; a test keeps the literal in step with `THEME_KEY`.
+  - One alert was a test assertion that checks an error message for the provider's address. It was not URL sanitization, but it was rewritten so the scanner no longer reads it as one.
 
 ### Added
 

@@ -10,7 +10,7 @@
     "e2e": "node e2e/e2e.mjs",
     "postbuild": "node scripts/copy-standalone-assets.mjs",
     "start:next": "next start -p 3000",
-    "test:unit": "node e2e/curl.test.mjs && node e2e/targets.test.mjs && node e2e/protected.test.mjs"
+    "test:unit": "node e2e/curl.test.mjs && node e2e/targets.test.mjs && node e2e/protected.test.mjs && node e2e/theme.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.1",

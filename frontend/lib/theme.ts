@@ -39,5 +39,6 @@ export function useThemeChoice(): ThemeChoice { return useSyncExternalStore(subs
 /** The theme actually shown, for code that needs real colour values (charts, attack tree). */
 export function useTheme(): Theme { return useSyncExternalStore(subscribe, () => resolve(readChoice()), () => "light"); }
 
-/** Runs in <head> before the first paint so the page never flashes the wrong theme. Keep in sync with readChoice/resolve. */
-export const THEME_BOOT = `(function(){try{var c=localStorage.getItem(${JSON.stringify(THEME_KEY)});var l=!(c==="dark"||(c==="system"&&!matchMedia("(prefers-color-scheme: light)").matches));var e=document.documentElement;e.classList.toggle("light",l);e.classList.toggle("dark",!l)}catch(_){}})()`;
+/** Runs in <head> before the first paint so the page never flashes the wrong theme. Keep in sync with readChoice/resolve and THEME_KEY
+ *  (a plain literal: no value is ever interpolated into this script). */
+export const THEME_BOOT = `(function(){try{var c=localStorage.getItem("redwitness.theme");var l=!(c==="dark"||(c==="system"&&!matchMedia("(prefers-color-scheme: light)").matches));var e=document.documentElement;e.classList.toggle("light",l);e.classList.toggle("dark",!l)}catch(_){}})()`;

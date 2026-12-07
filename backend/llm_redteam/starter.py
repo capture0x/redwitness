@@ -1,5 +1,6 @@
 """OWASP LLM Top 10 starter kit: backend/starter_kit/owasp/*.json. Each file is a valid test library; they are also merged into one combined library."""
 import json
+import re
 from pathlib import Path
 
 from . import owasp as owasp_mod
@@ -22,11 +23,19 @@ def _ext_files() -> list[Path]:
     return sorted(EXT_DIR.glob("EXT_LLM*.json"))
 
 
+TEMPLATE_ID = re.compile(r"[A-Za-z0-9_]{1,80}")
+
+
 def template_text(tid: str) -> str:
-    p = (ADV_DIR if tid.startswith("ADV_") else EXT_DIR if tid.startswith("EXT_") else KIT_DIR) / f"{tid}.json"
-    if tid in (COMBINED_ID, EXTENDED_ID) or "/" in tid or ".." in tid or not p.is_file():
+    """The bundled template with this id. Only plain ids (letters, digits, underscore) are accepted, and the file must be one of the bundled
+    files: the id never becomes a path by itself."""
+    if not isinstance(tid, str) or not TEMPLATE_ID.fullmatch(tid) or tid in (COMBINED_ID, EXTENDED_ID):
         raise KeyError(tid)
-    return p.read_text(encoding="utf-8")
+    base = ADV_DIR if tid.startswith("ADV_") else EXT_DIR if tid.startswith("EXT_") else KIT_DIR
+    known = {f.stem: f for f in base.glob("*.json")}
+    if tid not in known:
+        raise KeyError(tid)
+    return known[tid].read_text(encoding="utf-8")
 
 
 def combined_text() -> str:
