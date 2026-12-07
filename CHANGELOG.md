@@ -2,7 +2,7 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
-## Unreleased
+## [1.8.2](https://github.com/capture0x/redwitness/releases/tag/v1.8.2) - 2026-12-07
 
 ### Added
 
@@ -17,6 +17,10 @@ All notable changes to RedWitness are listed here, newest first. Each version is
 - **A test coverage data file was in the repository and in the 1.8.1 package** (`backend/.coverage`, committed by mistake with the CodeQL fixes). It held only source file paths and line numbers, no secret or user data. It is removed and ignored, and kept out of the Docker build context.
 - **Running the installer again no longer rewrites `.env` when nothing changed** (a value given again, such as `--port`, moved its line to the end of the file).
 - **Advice for installing Docker now fits the system.** `redwitness` said `sudo apt install docker.io docker-compose`, which gives the unusable v1 on Ubuntu and Debian, and Debian 12 has no Compose v2 package at all. The command and the doctor now name `docker-compose-v2` on Ubuntu, `docker-compose` on Kali, and Docker's own repository on Debian 12, and say so when the `docker-compose` found is v1.
+
+### Changed
+
+- Dependencies updated (one grouped Dependabot pull request, tested on a merged copy before merging): pydantic 2.14.4, pypdf 7, websockets 17.4, PyYAML 6.0.4, httpcore 1.0.9, pytest 9.2, pytest-cov 7.1, TypeScript 5.9.3, @xyflow/react 12.12.1, lucide-react 1.87.0, tailwind-merge 3.7.3, playwright-core 1.65.2.
 
 ## [1.8.1](https://github.com/capture0x/redwitness/releases/tag/v1.8.1) - 2026-12-07
 
