@@ -2,7 +2,7 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
-## Unreleased
+## [1.8.1](https://github.com/capture0x/redwitness/releases/tag/v1.8.1) - 2026-12-07
 
 ### Fixed
 
@@ -17,7 +17,7 @@ All notable changes to RedWitness are listed here, newest first. Each version is
 
 - **Robustness test of the whole API.** Every one of the 94 routes gets malformed, oversized and wrongly typed input (odd ids, query values, broken JSON and every body field replaced by wrong values: about 4,900 requests). No route may answer with a server error or a traceback; an unavailable service must say why.
 - **CodeQL code scanning** of the backend (Python) and the frontend (TypeScript) with the extended security queries, on every push to main, every pull request and weekly. Results are under *Security → Code scanning*.
-- **Test coverage in CI.** The backend tests measure coverage (94% of the backend, 1,106 tests), and CI fails when it drops below 90%. New tests cover the paths the report showed as untested: scope-signing key configuration and every refusal, the address check for IPv4 hidden in IPv6 (6to4, NAT64, mapped; for example the cloud metadata address inside `2002:a9fe:a9fe::`), malformed target URLs, and every card network of the personal-data check.
+- **Test coverage in CI.** The backend tests measure coverage (94% of the backend, 1,107 tests), and CI fails when it drops below 90%. New tests cover the paths the report showed as untested: scope-signing key configuration and every refusal, the address check for IPv4 hidden in IPv6 (6to4, NAT64, mapped; for example the cloud metadata address inside `2002:a9fe:a9fe::`), malformed target URLs, and every card network of the personal-data check.
 
 ## [1.8.0](https://github.com/capture0x/redwitness/releases/tag/v1.8.0) - 2026-12-06
 
