@@ -51,6 +51,7 @@ if ! docker compose up -d --build --wait --wait-timeout 420; then
   red "Something did not become healthy. Last lines of each service:"
   docker compose ps
   docker compose logs --tail 20
+  red "For a checklist of what is wrong and how to fix it, run: ./scripts/doctor.sh"
   die "Fix the problem above and run ./install.sh again (nothing was lost; .env is kept)."
 fi
 

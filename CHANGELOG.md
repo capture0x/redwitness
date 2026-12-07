@@ -2,6 +2,22 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## Unreleased
+
+### Added
+
+- **`redwitness doctor`** (`./scripts/doctor.sh` in an install.sh folder) checks the machine, Docker, Compose, the configuration and the running stack, and says how to fix each problem: memory and disk space, a Docker that is missing, stopped or not allowed for your user, a stale `DOCKER_HOST`, a Compose that is missing or too old, a missing or malformed secret in `.env`, a port taken by another program, a service that is not healthy, a running version that is older than the files, and a web UI that does not answer. It only reads, prints no secret, and exits with 1 when something failed. The installer and `redwitness start` point to it when the stack does not come up.
+- **Diagnostics download** (Settings -> System status, admin): one JSON file to attach to a problem report, with the version, the platform, the settings (URLs reduced to their host), whether each named key variable is set, the state of each part of the stack, the database version and size, the row count of each table, and the last 200 warnings and errors with their stack traces. API keys, passwords, cookies, target replies and findings are not in it; secrets, credential formats and personal data in log lines are masked. Each download is recorded in the audit log.
+- **Install tests in CI** (`.github/workflows/install.yml`): `install.sh` on Ubuntu 22.04, Ubuntu 24.04 and arm64; the `.deb` installed with apt on Ubuntu 22.04, Ubuntu 24.04, Debian 12 and Kali; the `redwitness` command end to end; and an **upgrade from the last release** on the same database, which must keep every row. Each install runs the demo scan and checks for verified findings, a PDF report, the diagnostics and an intact audit chain.
+- The bug report form asks for the doctor output and the diagnostics file.
+
+### Fixed
+
+- **The `.deb` installed the old Docker Compose v1 on Ubuntu.** Ubuntu's `docker-compose` package is v1 (no `docker compose`), and the package listed it first, so `apt install ./redwitness_*.deb` installed a Compose that RedWitness cannot use. It now prefers `docker-compose-v2` (Ubuntu) and `docker-compose-plugin` (Docker's packages), and accepts `docker-compose` only from version 2 (Kali, Debian 13). Found by the new install tests.
+- **A test coverage data file was in the repository and in the 1.8.1 package** (`backend/.coverage`, committed by mistake with the CodeQL fixes). It held only source file paths and line numbers, no secret or user data. It is removed and ignored, and kept out of the Docker build context.
+- **Running the installer again no longer rewrites `.env` when nothing changed** (a value given again, such as `--port`, moved its line to the end of the file).
+- **Advice for installing Docker now fits the system.** `redwitness` said `sudo apt install docker.io docker-compose`, which gives the unusable v1 on Ubuntu and Debian, and Debian 12 has no Compose v2 package at all. The command and the doctor now name `docker-compose-v2` on Ubuntu, `docker-compose` on Kali, and Docker's own repository on Debian 12, and say so when the `docker-compose` found is v1.
+
 ## [1.8.1](https://github.com/capture0x/redwitness/releases/tag/v1.8.1) - 2026-12-07
 
 ### Fixed

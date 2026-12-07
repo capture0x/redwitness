@@ -1,0 +1,187 @@
+name: Install
+
+# What a new user does, on the systems they use: install with ./install.sh and with the .deb, start the whole stack, run the demo scan, and
+# upgrade from the last release without losing data. Slower than CI (it builds every image), so it runs on main, on pull requests that touch
+# the install path, weekly, and by hand.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "install.sh"
+      - "scripts/**"
+      - "packaging/**"
+      - "docker-compose.yml"
+      - "**/Dockerfile"
+      - "backend/requirements.txt"
+      - "frontend/package*.json"
+      - "backend/llm_redteam/store.py"
+      - ".github/workflows/install.yml"
+      - ".github/ci/**"
+  schedule:
+    - cron: "30 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  # ./install.sh on x86_64 and arm64 (the arm64 runner stands in for Apple Silicon, Raspberry Pi and Graviton machines)
+  installer:
+    name: install.sh on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Versions
+        run: uname -m && docker version --format 'Docker {{.Server.Version}}' && docker compose version
+      - name: Install (no questions, with the demo, sandbox and browser runners)
+        run: ./install.sh --yes --demo --sandbox --browser
+      - name: Doctor
+        run: ./scripts/doctor.sh
+      - name: Smoke test (sign in, demo scan, verified findings, PDF, diagnostics)
+        run: python3 .github/ci/smoke.py http://localhost:3000 "$(grep -E '^REDWITNESS_ADMIN_PASSWORD=' .env | cut -d= -f2-)"
+      - name: Running again keeps the data and the secrets
+        run: |
+          cp .env /tmp/env.before
+          ./install.sh --yes
+          cmp .env /tmp/env.before
+          python3 .github/ci/smoke.py http://localhost:3000 "$(grep -E '^REDWITNESS_ADMIN_PASSWORD=' .env | cut -d= -f2-)" --no-scan
+      - name: Logs
+        if: failure()
+        run: docker compose ps -a; docker compose logs --tail 200
+
+  deb-build:
+    name: Build the .deb
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          for i in 1 2 3; do sudo apt-get update -q && sudo apt-get install -yq python3-pil && break; [ "$i" = 3 ] && exit 1; sleep 20; done
+          packaging/deb/build-deb.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: dist/*.deb
+
+  # The package on each distribution: dependencies resolve with apt, the command works, and the doctor names the right Docker packages there.
+  # Containers have no Docker daemon, so the doctor is expected to report it (exit 1); what is checked is what it says.
+  deb-install:
+    name: .deb on ${{ matrix.image }}
+    needs: deb-build
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ubuntu:22.04
+            compose: "Docker Compose 2."
+          - image: ubuntu:24.04
+            compose: "Docker Compose 2."
+          - image: kalilinux/kali-rolling
+            compose: "Docker Compose 2."
+          - image: debian:12
+            compose: "install Docker Engine with docker-compose-plugin from Docker's repository"
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb
+      - name: apt install ./redwitness_*_all.deb
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          for i in 1 2 3; do apt-get update -q && apt-get install -yq --install-recommends ./redwitness_*_all.deb && break; [ "$i" = 3 ] && exit 1; sleep 20; done
+      - name: The command works
+        run: |
+          redwitness version | grep -E '^RedWitness [0-9]+\.[0-9]+\.[0-9]+'
+          redwitness help | grep -q doctor
+          test -f /usr/share/applications/redwitness.desktop
+      - name: The doctor gives the right advice for this system
+        run: |
+          set +e
+          out="$(HOME=/tmp/u redwitness doctor 2>&1)"; code=$?
+          set -e
+          printf '%s\n' "$out"
+          [ "$code" = 1 ]                                  # no Docker daemon in a container
+          printf '%s\n' "$out" | grep -qF "${{ matrix.compose }}"
+          printf '%s\n' "$out" | grep -q "Docker daemon is not running\|may not use Docker\|Docker Compose v2 is missing"
+
+  # The .deb end to end on a real machine: 'redwitness' sets up, builds and starts, the demo runs, and the doctor is clean.
+  deb-stack:
+    name: .deb full stack (redwitness command)
+    needs: deb-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7          # for the smoke test script only
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb
+          path: dist
+      - name: Install the package
+        run: sudo dpkg -i --force-depends dist/redwitness_*_all.deb      # the runner's Docker comes from Docker's own packages
+      - name: redwitness start, demo, doctor
+        run: |
+          redwitness start
+          redwitness demo
+          redwitness status
+          redwitness doctor
+      - name: Smoke test
+        run: python3 .github/ci/smoke.py http://localhost:3000 "$(grep -E '^REDWITNESS_ADMIN_PASSWORD=' ~/.local/share/redwitness/.env | cut -d= -f2-)"
+      - name: stop and start keep the data
+        run: |
+          redwitness stop
+          redwitness start
+          python3 .github/ci/smoke.py http://localhost:3000 "$(grep -E '^REDWITNESS_ADMIN_PASSWORD=' ~/.local/share/redwitness/.env | cut -d= -f2-)" --no-scan
+      - name: Logs
+        if: failure()
+        run: cd ~/.local/share/redwitness && docker compose -p redwitness ps -a; docker compose -p redwitness logs --tail 200
+
+  # Upgrade from the last release: its data must be there, unchanged, after this version starts on the same database.
+  upgrade:
+    name: Upgrade from the last release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Find the last release
+        id: prev
+        run: |
+          here="$(git tag --points-at HEAD | grep '^v' | head -n1 || true)"
+          prev="$(git tag -l 'v*' --sort=-v:refname --merged HEAD | grep -vx "${here:-none}" | head -n1)"
+          echo "Upgrading from $prev"; echo "tag=$prev" >> "$GITHUB_OUTPUT"
+          git worktree add "$RUNNER_TEMP/prev" "$prev"
+      - name: Install the last release and use it (demo scan)
+        working-directory: ${{ runner.temp }}/prev
+        run: |
+          ./install.sh --yes --demo
+          python3 "$GITHUB_WORKSPACE/.github/ci/smoke.py" http://localhost:3000 "$(grep -E '^REDWITNESS_ADMIN_PASSWORD=' .env | cut -d= -f2-)" --before-upgrade
+      - name: Row counts before
+        working-directory: ${{ runner.temp }}/prev
+        run: docker compose exec -T db psql -U redwitness -d redwitness -At -F' ' -f - < "$GITHUB_WORKSPACE/.github/ci/row_counts.sql" | tee /tmp/before.txt
+      - name: Upgrade to this version on the same database
+        run: |
+          cp "$RUNNER_TEMP/prev/.env" .env
+          docker compose up -d --build --wait --wait-timeout 600
+      - name: Row counts after (every table that existed keeps every row)
+        run: |
+          docker compose exec -T db psql -U redwitness -d redwitness -At -F' ' -f - < .github/ci/row_counts.sql | tee /tmp/after.txt
+          join /tmp/before.txt /tmp/after.txt | awk '{ if ($2 != $3) { print "CHANGED: " $0; bad=1 } } END { exit bad }'
+          [ "$(wc -l < /tmp/before.txt)" -le "$(wc -l < /tmp/after.txt)" ]
+      - name: This version works on the upgraded data
+        run: |
+          ./scripts/doctor.sh
+          python3 .github/ci/smoke.py http://localhost:3000 "$(grep -E '^REDWITNESS_ADMIN_PASSWORD=' .env | cut -d= -f2-)"
+      - name: Logs
+        if: failure()
+        run: docker compose ps -a; docker compose logs --tail 200

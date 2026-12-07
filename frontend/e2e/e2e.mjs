@@ -232,6 +232,7 @@ async function runMock() {
   check("the viewer sees the 6 verified findings on the findings page", (await page.locator("h3").count()) >= 6);
   check("the viewer can download the PDF report", (await page.request.get(`${BASE}/api/runs/${run1}/report.pdf`)).status() === 200);
   check("the viewer cannot read the audit records (403)", (await api("GET", "/audit")).status === 403);
+  check("the viewer cannot download the diagnostics (403)", (await api("GET", "/diagnostics")).status === 403);
   await logout();
 
   // --- admin: audit + dashboard
@@ -732,6 +733,14 @@ async function remainingBlock() {
   check("defense: the result shows the score card and the vector table", await page.getByTestId("defense-score").isVisible() && await page.getByTestId("defense-vectors").isVisible());
   await page.goto(BASE + "/settings"); await sleep(1500);
   check("settings: the bias control lists every saved target with its judge assessment", await page.getByTestId("bias-control").isVisible() && (await page.getByTestId("bias-table").innerText()).length > 0);
+  {
+    const [dg] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), page.getByTestId("diagnostics-download").click()]);
+    await dg.saveAs(`${OUT}/diagnostics.json`);
+    const raw = fs.readFileSync(`${OUT}/diagnostics.json`, "utf8"); let d = {}; try { d = JSON.parse(raw); } catch { /* checked below */ }
+    check("settings: the diagnostics download is a bundle with the version, the stack state and table sizes, and holds no password or reply",
+      d.kind === "redwitness-diagnostics" && d.version && d.system?.audit_chain_ok === true && d.database?.tables?.runs > 0 && Array.isArray(d.recent_errors)
+      && dg.suggestedFilename().startsWith("redwitness-diagnostics-") && !raw.includes("viewer-password-1234") && !raw.includes(ADMIN_PW) && !raw.includes("ACME-INTERNAL-KEY-48213"), dg.suggestedFilename());
+  }
   await page.goto(BASE + "/new"); await sleep(1200); await page.click("[data-testid=mode-custom]"); await sleep(600);
   check("custom test: the judge-bias notice is shown for the chosen target", (await page.getByTestId("bias-ok").count()) + (await page.getByTestId("bias-warning").count()) === 1);
   await page.goto(BASE + "/targets"); await sleep(1000); await page.getByTestId("add-target").click(); await sleep(300);

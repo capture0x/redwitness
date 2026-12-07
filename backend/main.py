@@ -29,6 +29,7 @@ from llm_redteam.evaluator import Evaluator, clean_untrusted, judge_advisory
 from llm_redteam.governor import Governor
 from llm_redteam import ci as ci_mod
 from llm_redteam import clientreport
+from llm_redteam import diagnostics as diagnostics_mod
 from llm_redteam.attacker import Attacker
 from llm_redteam.judges import build_attacker_llm, build_judge, build_remediator_llm, build_role_llm
 from llm_redteam.remediator import KINDS as REM_KINDS, Remediator, RemediatorError
@@ -440,6 +441,7 @@ def _configure_logging() -> None:
         log.addHandler(h)
         log.propagate = False
     log.setLevel(level if level in ("DEBUG", "INFO", "WARNING", "ERROR") else "INFO")
+    diagnostics_mod.install()          # the last warnings and errors, kept in memory for the diagnostics download (masked when read)
 
 
 def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_factory=None,
@@ -691,6 +693,20 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                 "warnings": (["Authentication is OFF (REDWITNESS_INSECURE_NO_AUTH=1): for local development only."] if auth.insecure else [])
                             + ([] if ring.can_sign else ["No signing key: scopes cannot be signed and runs cannot be started."])
                             + ([] if judge_ok else ["The judge LLM is not configured (Settings)."])}
+
+    @app.get("/api/diagnostics")
+    def diagnostics(request: Request):
+        """A file to attach to a problem report: version, platform, settings, state of the stack, table sizes and recent errors. No key,
+        password, cookie, target reply or finding; secrets and personal data in log lines are masked. Admin only (default deny)."""
+        try:
+            db = store.diagnostics()
+        except psycopg.Error as e:
+            db = {"error": type(e).__name__}
+        body = diagnostics_mod.bundle(version=app.version, settings=settings(), system=system(), database=db)
+        store.audit("diagnostics.export", actor=request.state.user, detail={"recent_errors": len(body["recent_errors"])})
+        stamp = body["generated_at"].replace(":", "").replace("-", "")[:15]
+        return Response(json.dumps(body, indent=2, ensure_ascii=False, default=str), media_type="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="redwitness-diagnostics-{stamp}.json"'})
 
     @app.get("/api/settings")
     def get_settings():

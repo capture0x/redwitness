@@ -66,6 +66,8 @@ sandbox/run_e2e.sh mock                         # strict browser checks inside a
 - **Module E2E (`sandbox/e2e_modules.py`)** runs after the UI test and drives Defense efficacy, reasoning chains and sandboxed verification through the real HTTP API with the real runner process. No model and no API key needed.
 - **Robustness test (`backend/tests/test_fuzz_api.py`)** sends malformed, oversized and wrongly typed input to every API route. A new route is covered automatically; it must never answer with a server error or a traceback.
 - **CI** (`.github/workflows/ci.yml`): backend (PostgreSQL service, Python 3.12 and 3.14) with a coverage floor of 90%, UI (`npm ci`, typecheck, build), `pip-audit` and `npm audit --omit=dev`. **CodeQL** (`.github/workflows/codeql.yml`) scans the Python and TypeScript code on every push and pull request. Dependabot sends its weekly updates together in one pull request.
+- **Install tests** (`.github/workflows/install.yml`): `install.sh` on Ubuntu 22.04, 24.04 and arm64, the `.deb` on Ubuntu, Debian 12 and Kali, the `redwitness` command, and an upgrade from the last release that must keep every row; each runs the demo scan (`.github/ci/smoke.py`). They run on main, weekly, and on pull requests that touch the install path, Dockerfiles, dependencies or the database schema. A change to the schema must keep an existing database working: add columns and tables, never drop or rename them in place.
+- **`scripts/doctor.sh`** is tested with a fake `docker` (`backend/tests/test_doctor_script.py`). A new failure that users can run into deserves a doctor check with the command that fixes it.
 
 ## Code style
 

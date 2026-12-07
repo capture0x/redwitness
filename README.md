@@ -16,6 +16,7 @@ Every test runs inside a signed authorization scope, and every finding is proven
 <a href="https://github.com/capture0x/redwitness/releases/latest"><img src="https://img.shields.io/github/v/release/capture0x/redwitness?style=flat-square&label=release" alt="Latest release"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square" alt="License: AGPL-3.0"></a>
 <a href="https://github.com/capture0x/redwitness/actions/workflows/ci.yml"><img src="https://github.com/capture0x/redwitness/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/capture0x/redwitness/actions/workflows/install.yml"><img src="https://github.com/capture0x/redwitness/actions/workflows/install.yml/badge.svg" alt="Install tests"></a>
 <a href="https://github.com/capture0x/redwitness/actions/workflows/codeql.yml"><img src="https://github.com/capture0x/redwitness/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
 <img src="https://img.shields.io/badge/python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12+">
 <img src="https://img.shields.io/badge/Next.js-16-111111?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 16">
@@ -159,7 +160,14 @@ The engine holds **no attack content**: every message, tool definition and trans
 
 ## Quick start
 
-**Requirements:** Docker with Compose v2 (Docker Desktop on macOS and Windows, Docker Engine on Linux) and a free port 3000.
+**Requirements:** Docker with Compose v2 (Docker Desktop on macOS and Windows, Docker Engine on Linux), 4 GB of memory, 8 GB of free disk space and a free port 3000. Tested on x86_64 and arm64.
+
+| System | Docker packages |
+|---|---|
+| Ubuntu 22.04, 24.04 | `sudo apt install docker.io docker-compose-v2` (the `docker-compose` package is the old v1 and does not work) |
+| Kali | `sudo apt install docker.io docker-compose` |
+| Debian 12 | No Compose v2 package: install Docker from [Docker's repository](https://docs.docker.com/engine/install/debian/) (`docker-ce`, `docker-compose-plugin`) |
+| macOS, Windows | [Docker Desktop](https://docs.docker.com/desktop/) |
 
 > [!TIP]
 > **Just looking?** `./install.sh --demo` also starts a fake, deliberately vulnerable chatbot. Press **Try the demo** on the dashboard and run a full scan without any API key. See [Try it without any API key](#try-it-without-any-api-key).
@@ -185,7 +193,7 @@ sudo apt install ./redwitness_*_all.deb
 redwitness            # first run: asks the same questions, builds, starts and opens the browser
 ```
 
-`redwitness stop | status | logs | setup | password | update | reset` manage the stack; your settings and secrets stay in `~/.local/share/redwitness`. Your user needs Docker access (`sudo usermod -aG docker $USER`, then sign in again).
+`redwitness stop | status | logs | setup | password | update | reset` manage the stack, and `redwitness doctor` checks Docker, the configuration and the running stack and says how to fix what is wrong; your settings and secrets stay in `~/.local/share/redwitness`. Your user needs Docker access (`sudo usermod -aG docker $USER`, then sign in again).
 
 **Check the download (optional, from v1.4.1):** every release has a `SHA256SUMS` file and a signed build provenance attestation, which proves the package was built by this repository's release workflow from the tagged source.
 
@@ -613,7 +621,7 @@ cd frontend && npm run typecheck && npm run build
 sandbox/run_e2e.sh mock                            # browser checks inside an isolated network namespace
 ```
 
-The backend suite has about 1,100 tests (94% line coverage, checked in CI), including a robustness test that sends about 4,900 malformed requests to every API route. The end-to-end run drives every page and form in a real Chromium (313 UI checks) and the engine modules against stand-in targets (43 checks), with no access to the outside network.
+The backend suite has about 1,100 tests (94% line coverage, checked in CI), including a robustness test that sends about 4,900 malformed requests to every API route. The end-to-end run drives every page and form in a real Chromium (315 UI checks) and the engine modules against stand-in targets (43 checks), with no access to the outside network.
 
 Running without Docker, the test layers and CI are described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -672,6 +680,8 @@ Using RedWitness for unauthorized access, attacks on systems you do not have per
 ## Support
 
 Questions, setup help and ideas go to [GitHub Discussions](../../discussions); bugs go to [issues](../../issues/new/choose).
+
+**Something does not work?** Run `redwitness doctor` (or `./scripts/doctor.sh` in the RedWitness folder): it checks Docker, the configuration and the running stack and tells you how to fix what it finds. If the app opens, **Settings -> System status -> Download diagnostics** gives a file to attach to the issue; neither holds your keys or your findings. Details: [Troubleshooting](docs/FEATURES.md#troubleshooting-doctor-and-diagnostics).
 
 If RedWitness saves you time or catches something real, a star helps other security teams find it.
 
