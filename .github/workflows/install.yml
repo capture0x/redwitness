@@ -72,7 +72,7 @@ jobs:
           path: dist/*.deb
 
   # The package on each distribution: dependencies resolve with apt, the command works, and the doctor names the right Docker packages there.
-  # Containers have no Docker daemon, so the doctor is expected to report it (exit 1); what is checked is what it says.
+  # Nothing is set up in the container, so the doctor must report the missing .env (exit 1); what is checked is what it says about Docker.
   deb-install:
     name: .deb on ${{ matrix.image }}
     needs: deb-build
@@ -110,9 +110,9 @@ jobs:
           out="$(HOME=/tmp/u redwitness doctor 2>&1)"; code=$?
           set -e
           printf '%s\n' "$out"
-          [ "$code" = 1 ]                                  # no Docker daemon in a container
+          [ "$code" = 1 ]                                  # not set up yet: no .env
+          printf '%s\n' "$out" | grep -qF "No .env"
           printf '%s\n' "$out" | grep -qF "${{ matrix.compose }}"
-          printf '%s\n' "$out" | grep -q "Docker daemon is not running\|may not use Docker\|Docker Compose v2 is missing"
 
   # The .deb end to end on a real machine: 'redwitness' sets up, builds and starts, the demo runs, and the doctor is clean.
   deb-stack:
