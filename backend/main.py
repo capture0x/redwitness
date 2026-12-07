@@ -3,6 +3,7 @@ RedWitness API (FastAPI). Run:  REDWITNESS_SCOPE_KEYS=k1:<64 hex> uvicorn main:c
 Bind to localhost only. API keys are NEVER written to the database/logs.
 """
 import asyncio
+import psycopg
 import httpx
 import hashlib
 import ipaddress
@@ -568,6 +569,28 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         resp.headers["Cache-Control"] = "no-store"
         resp.headers["X-Content-Type-Options"] = "nosniff"
         return resp
+
+    NUL_ESCAPE = re.compile(rb"(?<!\\)(?:\\\\)*\\u0000")       # a JSON \u0000 escape that is not itself an escaped backslash
+
+    @app.middleware("http")
+    async def reject_nul(request: Request, call_next):
+        """PostgreSQL text cannot hold a NUL character, and no RedWitness input needs one: a NUL in the address, the query or a JSON body is refused
+        here with a clear 400 instead of failing deep in the database layer. Runs before the identity check, so it changes nothing else."""
+        if request.url.path.startswith("/api/"):
+            raw_q = request.scope.get("query_string") or b""
+            if "\x00" in request.url.path or b"%00" in raw_q or b"\x00" in raw_q:
+                return JSONResponse({"detail": {"message": "The request contains a NUL character, which is not allowed.", "reason": "BAD_INPUT"}}, status_code=400)
+            if request.method in ("POST", "PUT", "PATCH") and "json" in (request.headers.get("content-type") or ""):
+                body = await request.body()
+                if b"\x00" in body or NUL_ESCAPE.search(body):
+                    return JSONResponse({"detail": {"message": "The request contains a NUL character, which is not allowed.", "reason": "BAD_INPUT"}}, status_code=400)
+        return await call_next(request)
+
+    @app.exception_handler(psycopg.DataError)
+    async def db_data_error(request: Request, exc: psycopg.DataError):
+        """A value the database cannot store (wrong encoding, out of range) is bad input, not a server failure. Logged for the operator."""
+        log.warning("refused a value the database cannot store on %s %s: %s", request.method, request.url.path, type(exc).__name__)
+        return JSONResponse({"detail": {"message": "A value in the request cannot be stored.", "reason": "BAD_INPUT"}}, status_code=400)
 
     # Host validation is OUTERMOST (the last-added middleware runs outermost): a request with a foreign Host never even reaches the identity check.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
