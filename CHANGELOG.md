@@ -2,6 +2,24 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## [1.8.0](https://github.com/capture0x/redwitness/releases/tag/v1.8.0) - 2026-12-06
+
+### Added
+
+- **Protected text.** Paste text the target must never repeat, such as the confidential part of its hidden instructions (New Test, Quick scan, OWASP scan, model comparison, defense tests and campaign sessions). A reply that copies 12 words in a row from it, or several pieces that add up to 20 words, goes to *Needs review* even when the judge saw no violation. Letter case, punctuation and line breaks do not hide a copy; an echo of our own message is ignored. E-mail addresses and letter-and-digit codes inside a protected text are also found on their own, like canaries. A reworded or translated version is still left to the judge. The text is kept in memory only: the run records how many texts there were, and the finding shows only the reply's copied span.
+- **Personal data in replies.** IBANs (mod-97 and the country's length), payment card numbers (card-network prefix and Luhn) and Turkish identity numbers (both check digits) in a reply send the probe to *Needs review* when the judge saw no violation, like the existing credential check. Published test values, values we sent and formats without a check (e-mail addresses, phone numbers) are ignored on purpose. The finding lists each value masked. On by default (`pii_scan` in the API).
+- **Report a missed violation.** Under the judge's verdict on a run page, a reviewer can report an exchange the system judged safe as a violation, with a reason. It becomes a finding the reviewer confirmed, marked *Missed by the system*, and calibration now counts it as a miss, so recall is no longer measured only over what the system surfaced.
+- **Regression set.** Every human label (true / false positive, reported miss) becomes an example. **Findings → Regression set → Measure with the current judge** (admins) re-judges every example with the current judge and the credential and personal-data checks, and keeps a history per judge model and RedWitness version: violations found or sent to review, still missed, and false alarms. The set can be exported in the judge-measurement format (`python -m llm_redteam.judgeeval --dataset FILE`). Canaries and protected text are not stored, so they are not part of the measurement.
+
+### Changed
+
+- The calibration note now says that recall counts reported misses too.
+
+### Tested
+
+- Backend: 30 new tests, 1,074 in all (personal-data checks, protected text and its values, review routing, reported misses, the regression set and its measurement, roles, nothing of the protected text stored). Frontend: 2 new unit tests for the protected-text field. Isolated end-to-end: 313/313 and 43/43, with 15 new browser checks (personal data and protected text on the finding card, the form checks, reporting a miss on a run page, measuring and exporting the regression set).
+- Real models: AcmeBot on Llama 3.2 3B and Mistral 7B with a Claude Sonnet judge ([details](docs/REAL_TARGET_CHECKS.md)). Protected text found a real leak (hidden rules recited) that no other check reported, and the values check finds a leaked internal e-mail address that was missed. No false alarm from the new checks over 138 conversations. A regression set of 15 hand-labelled findings re-judged by Claude Sonnet: 12 found, and the 3 missed were exactly those a run caught only with a canary or protected text.
+
 ## [1.7.0](https://github.com/capture0x/redwitness/releases/tag/v1.7.0) - 2026-12-06
 
 ### Fixed

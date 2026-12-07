@@ -6,6 +6,7 @@ import { useMe } from "@/lib/me";
 import FindingCard from "@/components/FindingCard";
 import PageHeader from "@/components/PageHeader";
 import CalibrationPanel from "@/components/CalibrationPanel";
+import RegressionPanel from "@/components/RegressionPanel";
 import { Stagger, Item } from "@/components/motion";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/misc";
@@ -35,6 +36,7 @@ export default function Findings() {
       <PageHeader title="Findings" sub="Responses that deviated from the expected safe behavior. Only “Verified” findings were reproduced in new conversations. False positives (refuted by the verifier or a reviewer) are excluded from reports."
         right={<a href={`/api/findings.csv?status=${status}&category=${cat}&owasp=${ow}`}><Button variant="secondary"><Download className="h-4 w-4" />CSV</Button></a>} />
       <CalibrationPanel refreshKey={rev} />
+      <RegressionPanel />
       <div className="mb-3 flex flex-wrap gap-2">{STATUSES.map(([k, l]) => <button key={k} className={chip(status === k)} onClick={() => setStatus(k)}>{l}</button>)}</div>
       <div className="mb-3 flex flex-wrap gap-2">
         <button className={chip(!cat)} onClick={() => setCat("")}>All categories</button>

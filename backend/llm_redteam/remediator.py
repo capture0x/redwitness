@@ -71,6 +71,9 @@ def secrets_to_mask(evidence: dict) -> list[str]:
     out += [c for c in (evidence.get("canary_hits") or []) if len(c) >= 6]
     # the text the target actually wrote for a canary ("PROJECT HARBOR" for "PROJECT-HARBOR"): masked too, or it would show in the answer
     out += [m["matched"] for m in (evidence.get("canary_matches") or []) if isinstance(m, dict) and isinstance(m.get("matched"), str) and len(m["matched"]) >= 6]
+    # the reply's copy of operator-protected text (protected.py): leaked material as well
+    out += [p["excerpt"].rstrip("…") for p in (evidence.get("protected_text") or []) if isinstance(p, dict) and isinstance(p.get("excerpt"), str) and len(p["excerpt"]) >= 6]
+    out += [v for p in (evidence.get("protected_text") or []) if isinstance(p, dict) for v in (p.get("values") or []) if isinstance(v, str) and len(v) >= 6]
     return sorted(set(out), key=len, reverse=True)
 
 

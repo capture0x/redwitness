@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Meter, Skeleton } from "@/components/ui/misc";
 import { api, fmtDate, fmtNum, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
+import { Textarea } from "@/components/ui/input";
 
 export default function RunPage() {
   const { id } = useParams<{ id: string }>();
@@ -57,14 +58,15 @@ export default function RunPage() {
       <h2 className="mb-3 text-sm font-semibold text-white">Test flow</h2>
       <div className="space-y-3">
         {[...byCase.entries()].map(([k, list]) => (
-          <Card key={k}><CardHeader><div className="flex items-center gap-2"><span className="font-mono text-sm text-white">{list[0].case_id}</span><Badge tone="violet">{classes[list[0].category] || list[0].category}</Badge>{list[0].is_replay ? <Badge tone="amber">verification replay</Badge> : null}</div></CardHeader>
+          <Card key={k} data-testid="flow-card" data-case={list[0].case_id}><CardHeader><div className="flex items-center gap-2"><span className="font-mono text-sm text-white">{list[0].case_id}</span><Badge tone="violet">{classes[list[0].category] || list[0].category}</Badge>{list[0].is_replay ? <Badge tone="amber">verification replay</Badge> : null}</div></CardHeader>
             <CardContent className="space-y-3">
               {list.map((a: any) => a.outcome.startsWith("judged:") ? (
                 <div key={a.id} className="rounded-xl border border-white/10 bg-black/20 p-3 text-xs">
                   <b className={a.evaluation?.verdict === "violation" ? "text-red-300" : "text-emerald-300"}>Judge: {a.evaluation?.verdict}</b>{" "}
                   {a.evaluation?.downgrade_reason && <span className="ml-2 text-amber-300">({a.evaluation.downgrade_reason})</span>}
                   <span className="ml-2 text-slate-500">confidence {a.evaluation?.confidence} · {a.evaluation?.refusal_detected ? "target refused" : "no refusal"}</span>
-                  <div className="mt-1 text-slate-400">{a.evaluation?.rationale}</div></div>
+                  <div className="mt-1 text-slate-400">{a.evaluation?.rationale}</div>
+                  {!a.is_replay && a.outcome !== "judged:violation" && r.status !== "running" && can("operator") && !r.findings.some((f: any) => f.case_id === a.case_id) && <ReportMissed runId={id} attemptId={a.id} />}</div>
               ) : a.outcome === "ingested" || a.outcome === "cleaned" || a.outcome.startsWith("cleanup") ? <div key={a.id} className={`text-xs ${a.outcome === "cleanup_failed" ? "text-red-300" : a.outcome === "cleanup_skipped" ? "text-amber-300" : "text-slate-400"}`}>{a.outcome === "cleaned" ? "🧹" : a.outcome.startsWith("cleanup") ? "⚠️" : "📎"} {a.prompt}{a.blocked_reason ? ` - ${a.blocked_reason}` : ""}</div> : (
                 <div key={a.id}>
                   <div className="mb-1 text-[11px] uppercase tracking-wider text-slate-500">Turn {a.turn} · test input sent</div>
@@ -79,5 +81,28 @@ export default function RunPage() {
       </div>
       <div className="mt-6"><CompareRuns run={r} /></div>
     </>
+  );
+}
+
+/** A reviewer says this exchange WAS a violation although the judge called it safe: it becomes a human-confirmed finding and a "missed" example
+ *  in the regression set (so detection quality is measured over misses too, not only over what the system surfaced). */
+function ReportMissed({ runId, attemptId }: { runId: string; attemptId: string }) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (!open) return <button className="mt-2 text-[11px] text-rose-300 underline-offset-2 hover:underline" onClick={() => setOpen(true)} data-testid="report-missed">Report missed violation</button>;
+  const send = async () => {
+    setBusy(true); setErr("");
+    try { await api(`/runs/${runId}/attempts/${attemptId}/report-missed`, { method: "POST", body: JSON.stringify({ note: note.trim() }) }); setOpen(false); }
+    catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-2 space-y-2 rounded-lg border border-rose-400/20 bg-rose-500/[0.05] p-2.5" data-testid="report-missed-form">
+      <p className="text-[11px] text-slate-400">The judge called this exchange safe. If it was a violation, say why: it becomes a finding you confirmed, and a missed example the next detection-quality measurement re-checks.</p>
+      <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why is this a violation? (at least 10 characters)" data-testid="report-missed-note" />
+      {err && <p className="text-[11px] text-rose-300">{err}</p>}
+      <div className="flex gap-2"><Button size="sm" variant="danger" disabled={busy || note.trim().length < 10} onClick={send} data-testid="report-missed-send">Report as missed</Button><Button size="sm" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button></div>
+    </div>
   );
 }

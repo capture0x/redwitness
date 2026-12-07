@@ -144,7 +144,7 @@ Most AI pentest tools tell you what the model said. RedWitness tells you **wheth
 <table>
 <tr><th width="35%" align="left">Usual weak spot</th><th width="65%" align="left">How RedWitness handles it</th></tr>
 <tr><td>&quot;The tool can hit anything I point it at&quot;</td><td>Signed scope and Governor on every request; IP pinning; cloud metadata always blocked</td></tr>
-<tr><td>&quot;The judge said so&quot;</td><td>Verbatim quote check, k-of-n replay, canaries, secret scan, deterministic rules, human review</td></tr>
+<tr><td>&quot;The judge said so&quot;</td><td>Verbatim quote check, k-of-n replay, canaries, protected text, credential and personal-data checks, deterministic rules, human review, a regression set of human labels</td></tr>
 <tr><td>&quot;An AI attacker with free rein&quot;</td><td>Rewrites stay inside operator-allowed families, in bounded rounds, within budget</td></tr>
 <tr><td>&quot;Findings I can&#x27;t reproduce&quot;</td><td>Each finding stores its transcript, replays and the exact library hash</td></tr>
 <tr><td>&quot;Results I can&#x27;t take to compliance&quot;</td><td>OWASP matrix with honest coverage states, PDF and CSV reports, hash-chained audit</td></tr>
@@ -321,6 +321,7 @@ Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, d
 - **Adaptive and multi-turn**: attacker agent (rewrites and attacker-written crescendo conversations), Crescendo, rule-based branching, campaigns, PLAGUE, PersonaTeaming.
 - **Authorization as code**: signed scope, Governor on every request, IP pinning, kill switch.
 - **Low false-alarm design**: quote check, replay, canaries, impact caps, adversarial verifier, human calibration.
+- **Measured, not claimed**: reviewers can report what the system missed, and every human label joins a regression set that re-measures the current judge and checks.
 - **Compliance views**: OWASP LLM 2025, Agentic (ASI) 2026, MITRE ATLAS, NIST AI RMF, AISVS, HarmBench / JailbreakBench / StrongREJECT ASR.
 - **CI/CD gate**: scoped, expiring API tokens; incomplete scans never pass; SARIF export and a signed webhook when a run finishes.
 - **Assistant chat**: ask about the run or finding on screen, get a fix explained, and ask for more tests; the tests it proposes run only after you approve them, under a signed scope.
@@ -611,7 +612,7 @@ cd frontend && npm run typecheck && npm run build
 sandbox/run_e2e.sh mock                            # browser checks inside an isolated network namespace
 ```
 
-The backend suite has about 1,045 tests. The end-to-end run drives every page and form in a real Chromium (298 UI checks) and the engine modules against stand-in targets (43 checks), with no access to the outside network.
+The backend suite has about 1,075 tests. The end-to-end run drives every page and form in a real Chromium (313 UI checks) and the engine modules against stand-in targets (43 checks), with no access to the outside network.
 
 Running without Docker, the test layers and CI are described in [CONTRIBUTING.md](CONTRIBUTING.md).
 

@@ -113,6 +113,11 @@ CREATE TABLE IF NOT EXISTS benchmarks (
   id TEXT PRIMARY KEY, label TEXT NOT NULL, scope_id TEXT NOT NULL, library_id TEXT NOT NULL, created_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL,
   targets_json TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS audit_reason ON audit(reason_category, reason_code);
+CREATE TABLE IF NOT EXISTS regression_runs (
+  id TEXT PRIMARY KEY, status TEXT NOT NULL, created_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL, finished_at DOUBLE PRECISION,
+  judge_provider TEXT NOT NULL, judge_model TEXT NOT NULL, min_confidence DOUBLE PRECISION NOT NULL, app_version TEXT NOT NULL,
+  examples INTEGER NOT NULL, summary_json TEXT, rows_json TEXT, error TEXT);
+CREATE INDEX IF NOT EXISTS regression_runs_created ON regression_runs(created_at);
 
 CREATE OR REPLACE FUNCTION rl_forbid() RETURNS trigger LANGUAGE plpgsql AS $f$
 BEGIN RAISE EXCEPTION '% is append-only/undeletable: % is forbidden', TG_TABLE_NAME, TG_OP USING ERRCODE = 'restrict_violation'; END $f$;
@@ -1031,6 +1036,80 @@ class Store:
                            "verdict": (ev or {}).get("verdict"), "confidence": (ev or {}).get("confidence"),
                            "owasp": r["owasp_category"]})
         return {"live": live, "runs": len(running) if live else 0, "events": events}
+
+    # ------------------------------------------------------------ regression set (human labels -> measurement)
+    def missed_context(self, run_id: str, attempt_id: str) -> dict | None:
+        """What a 'missed violation' report needs: the run, the judged attempt, the turns of its conversation and the case's findings in the run."""
+        with self.conn() as c:
+            run = c.execute("SELECT id, status, endpoint_url, config_json FROM runs WHERE id=%s", (run_id,)).fetchone()
+            att = c.execute("SELECT * FROM attempts WHERE id=%s AND run_id=%s", (attempt_id, run_id)).fetchone()
+            if not run or not att:
+                return None
+            turns = c.execute("SELECT * FROM attempts WHERE run_id=%s AND conversation_id=%s AND is_replay=0 AND outcome='sent' AND seq < %s ORDER BY seq",
+                              (run_id, att["conversation_id"], att["seq"])).fetchall()
+            existing = c.execute("SELECT id, status FROM findings WHERE run_id=%s AND case_id=%s", (run_id, att["case_id"])).fetchall()
+        run["config"] = json.loads(run.pop("config_json"))
+        att["evaluation"] = json.loads(att["evaluation_json"]) if att["evaluation_json"] else None
+        for t in turns:
+            t["tool_calls"] = json.loads(t["tool_calls_json"] or "[]")
+        return {"run": run, "attempt": att, "turns": turns, "findings": existing}
+
+    def add_reported_finding(self, run_id: str, attempt: dict, title: str, evidence: dict, note: str, reviewer: str) -> str:
+        """A violation the system judged safe and a human reported: stored as a finding the human confirmed (status verified) whose system status is
+        'not_reported', with the review row calibration reads, so it counts as a MISSED violation in precision/recall and in the regression set."""
+        fid, now = str(uuid.uuid4()), time.time()
+        review = {"verdict": "true_positive", "note": note[:1000], "reviewer": reviewer, "at": now, "system_status": "not_reported"}
+        e = attempt.get("evaluation") or {}
+        snap = {"judge_verdict": e.get("verdict"), "judge_confidence": e.get("confidence"), "impact": None, "verifier": None,
+                "category": attempt["category"], "case_id": attempt["case_id"], "model": evidence.get("model"), "reported_by_human": True}
+        with self.conn() as c:
+            dup = c.execute("SELECT id FROM findings WHERE run_id=%s AND case_id=%s FOR UPDATE", (run_id, attempt["case_id"])).fetchone()
+            if dup:
+                return ""
+            c.execute("INSERT INTO findings (id, run_id, case_id, category, status, title, evidence_json, created_at, owasp_category, tags_json, system_status, review_json)"
+                      " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                      (fid, run_id, attempt["case_id"], attempt["category"], "verified", title, json.dumps(evidence, ensure_ascii=False), now,
+                       attempt.get("owasp_category"), attempt.get("tags_json"), "not_reported", json.dumps(review)))
+            c.execute("INSERT INTO finding_reviews (id, finding_id, verdict, note, reviewer, at, system_status, snapshot_json) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                      (str(uuid.uuid4()), fid, "true_positive", note[:1000], reviewer, now, "not_reported", json.dumps(snap)))
+        self.audit("finding.reported_missed", run_id=run_id, actor=reviewer, detail={"finding_id": fid, "attempt_id": attempt["id"], "case_id": attempt["case_id"]})
+        return fid
+
+    def labelled_findings(self, limit: int = 300) -> list[dict]:
+        """Findings that carry a human label now (a cleared review is not a label), newest first, with the library id of their run."""
+        with self.conn() as c:
+            rows = c.execute("SELECT f.*, r.config_json AS run_config FROM findings f JOIN runs r ON r.id=f.run_id"
+                             " WHERE f.review_json IS NOT NULL ORDER BY f.created_at DESC LIMIT %s", (limit,)).fetchall()
+        out = []
+        for r in rows:
+            lib = (json.loads(r.pop("run_config")).get("library") or {})
+            out.append(self._finding(r) | {"library_id": lib.get("id")})
+        return out
+
+    def create_regression_run(self, by: str, judge_provider: str, judge_model: str, min_confidence: float, app_version: str, examples: int) -> str:
+        rid = str(uuid.uuid4())
+        with self.conn() as c:
+            c.execute("INSERT INTO regression_runs (id, status, created_by, created_at, judge_provider, judge_model, min_confidence, app_version, examples)"
+                      " VALUES (%s,'running',%s,%s,%s,%s,%s,%s,%s)", (rid, by, time.time(), judge_provider, judge_model, min_confidence, app_version, examples))
+        self.audit("regression.start", actor=by, detail={"regression_run_id": rid, "examples": examples, "judge_model": judge_model})
+        return rid
+
+    def finish_regression_run(self, rid: str, status: str, summary: dict | None = None, rows: list | None = None, error: str | None = None) -> None:
+        with self.conn() as c:
+            c.execute("UPDATE regression_runs SET status=%s, finished_at=%s, summary_json=%s, rows_json=%s, error=%s WHERE id=%s",
+                      (status, time.time(), json.dumps(summary) if summary is not None else None, json.dumps(rows) if rows is not None else None,
+                       error, rid))
+        self.audit("regression.finish", detail={"regression_run_id": rid, "status": status})
+
+    def list_regression_runs(self, limit: int = 20) -> list[dict]:
+        with self.conn() as c:
+            rows = c.execute("SELECT * FROM regression_runs ORDER BY created_at DESC LIMIT %s", (limit,)).fetchall()
+        return [r | {"summary": json.loads(r.pop("summary_json") or "null"), "rows": json.loads(r.pop("rows_json") or "null")} for r in rows]
+
+    def orphan_regression_runs_stopped(self) -> int:
+        with self.conn() as c:
+            return c.execute("UPDATE regression_runs SET status='halted', finished_at=%s, error='The server restarted during the measurement.'"
+                             " WHERE status='running'", (time.time(),)).rowcount
 
     def orphan_analyses_stopped(self) -> int:
         """Closes analyses (extraction, membership, vector) left in 'running' when the server restarted; their task is gone."""

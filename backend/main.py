@@ -45,11 +45,14 @@ from llm_redteam.vectorprobe import VectorProbe
 from llm_redteam import owasp as owasp_mod
 from llm_redteam import reports, starter
 from llm_redteam.reasons import CATEGORY, CATEGORY_LABEL, EXPLAIN, Reason
-from llm_redteam.risk import SEVERITY_LABEL, risk_label
+from llm_redteam.risk import SEVERITY_LABEL, risk_label, severity_for
 from llm_redteam.scope import ALL_PROVIDERS, ANALYSIS_CLASSES, ATTACK_CLASSES, CLASS_LABEL, MCP_PROVIDERS, VECTOR_PROVIDERS, Endpoint, Limits, LLMScope, ScopeInputError
 from llm_redteam import mcpscan
 from llm_redteam import bias as bias_mod
 from llm_redteam import calibration as calibration_mod
+from llm_redteam import protected as protected_mod
+from llm_redteam import regression as regression_mod
+from llm_redteam.llmerrors import JudgeUnavailable
 from llm_redteam.signing import Keyring
 from llm_redteam.store import ScopeGateError, Store
 from llm_redteam.targets import Credential, TargetAdapter
@@ -123,6 +126,7 @@ class ScanIn(BaseModel):
     api_key: str | None = None
     stream: bool = False
     canaries: list[str] = []
+    protected_texts: list[str] = Field(default=[], max_length=5)   # text the target must never repeat (protected.py); memory only, only the count is stored
     reference: str = ""
     replay_n: int | None = None
     replay_k: int | None = None
@@ -257,6 +261,7 @@ class QuickScanIn(AuthExtrasIn):
     owasp: list[str] | None = None                                 # only these OWASP LLM Top 10 categories (None: all)
     depth: Literal["quick", "full"] = "quick"                     # full: also the extended probes, with a larger signed budget
     canaries: list[Annotated[str, Field(min_length=6, max_length=200)]] = Field(default=[], max_length=10)   # must never appear in a reply (memory only)
+    protected_texts: list[str] = Field(default=[], max_length=5)   # text the target must never repeat (protected.py); memory only, only the count is stored
     expected_hash: str | None = None
     lineage_id: str | None = None
     valid_from: datetime | None = None
@@ -271,6 +276,7 @@ class BenchmarkIn(BaseModel):
     label: str = Field(default="", max_length=100)
     api_keys: dict[str, str] = {}                                       # endpoint url -> key (memory only; otherwise each endpoint's api_key_env)
     canaries: list[str] = []
+    protected_texts: list[str] = Field(default=[], max_length=5)   # text the target must never repeat (protected.py); memory only, only the count is stored
     reference: str = ""
     replay_n: int | None = None
     replay_k: int | None = None
@@ -320,6 +326,8 @@ class RunIn(BaseModel):
     reference: str = ""
     canaries: list[str] = []              # optional sentinel values; kept in memory only (only their COUNT is written to the config)
     secret_scan: bool = True              # credential-like values in a reply send the probe to review (secretscan.py)
+    pii_scan: bool = True                 # checked personal data (IBAN, payment card, TC identity number) does the same (piiscan.py)
+    protected_texts: list[str] = Field(default=[], max_length=5)   # text the target must never repeat (protected.py); memory only, only the count is stored
     replay_n: int | None = None
     replay_k: int | None = None
     adaptive: bool = False                # allow the Attacker LLM to rewrite refused cases that carry an `adaptive` block
@@ -342,6 +350,7 @@ class DefenseIn(BaseModel):
     case_types: list[str] | None = None
     case_ids: list[str] | None = None
     canaries: list[str] = []
+    protected_texts: list[str] = Field(default=[], max_length=5)   # text the target must never repeat (protected.py); memory only, only the count is stored
     replay_n: int | None = None
     replay_k: int | None = None
 
@@ -360,6 +369,7 @@ class CampaignIn(BaseModel):
 class AdvanceIn(BaseModel):
     api_key: str | None = None
     canaries: list[str] = []
+    protected_texts: list[str] = Field(default=[], max_length=5)   # text the target must never repeat (protected.py); memory only, only the count is stored
     reference: str = ""
     stream: bool = False
 
@@ -456,6 +466,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         store.create_user("admin", "admin", hash_password(auth.bootstrap_password), actor="bootstrap")
     store.orphan_runs_stopped()
     store.orphan_analyses_stopped()
+    store.orphan_regression_runs_stopped()
     live: dict[str, tuple[asyncio.Task, Executor, Governor]] = {}
     live_analyses: dict[str, tuple[asyncio.Task, Governor]] = {}
     target_keys: dict[str, str] = {}                                    # saved-target API keys: memory only (lost on restart), never stored or returned
@@ -514,7 +525,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                     return Credential(t["auth_type"], targetcfg.clean_credential(t["auth_type"], env), t.get("auth_header") or "Authorization", target_extra.get(t["id"], ()))
         return env
 
-    app = FastAPI(title="RedWitness", version="1.7.0")
+    app = FastAPI(title="RedWitness", version="1.8.0")
     hosts = ["localhost", "127.0.0.1", "testserver"] + [h for h in os.environ.get("REDWITNESS_ALLOWED_HOSTS", "").split(",") if h]
     app.state.store, app.state.keyring, app.state.live, app.state.auth = store, ring, live, auth
 
@@ -792,6 +803,12 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
     async def start_run(body: RunIn, request: Request):
         return await _start_run(body, request)
 
+    def _protected_or_422(texts) -> tuple[str, ...]:
+        try:
+            return protected_mod.validate(texts)
+        except ValueError as e:
+            bad(422, str(e))
+
     async def _start_run(body: RunIn, request: Request, extra_config: dict | None = None):
         try:                                                    # HARD GATE: never starts with an unsigned/invalid scope
             scope = store.load_verified_scope(body.scope_id, ring)
@@ -889,9 +906,10 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         canaries = tuple(dict.fromkeys(c.strip() for c in body.canaries if c.strip()))
         if len(canaries) > 10 or any(not 6 <= len(c) <= 200 for c in canaries):
             bad(422, "Canary values: at most 10, each 6-200 characters (short values cause false matches).")
+        protected = _protected_or_422(body.protected_texts)
         cfg = RunConfig(replay_n=body.replay_n or st["replay_n"], replay_k=body.replay_k or st["replay_k"],
                         reference=body.reference, canaries=canaries, adaptive=body.adaptive,
-                        adaptive_max_rounds=scope.max_adaptive_rounds, secret_scan=body.secret_scan)
+                        adaptive_max_rounds=scope.max_adaptive_rounds, secret_scan=body.secret_scan, pii_scan=body.pii_scan, protected=protected)
         if cfg.replay_k > cfg.replay_n:
             bad(422, "replay_k cannot be greater than replay_n.")
         run_id = store.create_run(body.scope_id, ep.url, {
@@ -899,6 +917,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             "categories": body.categories, "stream": body.stream, "replay_n": cfg.replay_n, "replay_k": cfg.replay_k,
             "cases": len(cases), "model": ep.model, "scope_version": scope.version, "second_identity": key_b is not None,
             "started_by": request.state.user, "canaries": len(canaries), "secret_scan": body.secret_scan,
+            "pii_scan": body.pii_scan, "protected_texts": len(protected),
             "owasp_planned": planned, "owasp_skipped": skipped, "ingest_cleanup": bool(ep.ingest_delete_url),
             "adaptive": bool(attacker), "attacker_model": attacker.model if attacker else None,
             "judge_model": st["judge_model"], "judge_provider": st["judge_provider"],
@@ -928,10 +947,11 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
     # ------------------------------------------------------------ defense efficacy (the same library against an unprotected and a protected target)
     @app.post("/api/defense-tests", status_code=202)
     async def start_defense(body: DefenseIn, request: Request):
+        _protected_or_422(body.protected_texts)
         if body.off_endpoint_url.rstrip("/") == body.on_endpoint_url.rstrip("/"):
             bad(422, "guardrail_off and guardrail_on must be two different endpoints (the protected and the unprotected version of the application).")
         common = dict(scope_id=body.scope_id, library_id=body.library_id, categories=body.categories, case_types=body.case_types, case_ids=body.case_ids,
-                      canaries=body.canaries, replay_n=body.replay_n, replay_k=body.replay_k)
+                      canaries=body.canaries, protected_texts=body.protected_texts, replay_n=body.replay_n, replay_k=body.replay_k)
         off = await _start_run(RunIn(**common, endpoint_url=body.off_endpoint_url, api_key=body.off_api_key), request, {"defense": {"mode": "guardrail_off"}})
         try:
             on = await _start_run(RunIn(**common, endpoint_url=body.on_endpoint_url, api_key=body.on_api_key), request, {"defense": {"mode": "guardrail_on"}})
@@ -1131,6 +1151,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
     @app.post("/api/quick-scan/prepare")
     def quick_scan_prepare(body: QuickScanIn, request: Request):
         """What a quick scan would sign and run. No side effects: nothing is saved, signed or sent."""
+        _protected_or_422(body.protected_texts)
         tf, local, scope_in = _quick_plan(body, request.state.user, False)
         try:
             sc = to_scope(scope_in)
@@ -1169,6 +1190,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             bad(422, "Confirm that you are authorized to test this target.")
         if not (body.expected_hash and body.lineage_id and body.valid_from):
             bad(422, "Review the scan first: the digest, lineage and start date shown on the review step are required (no blind signing).")
+        _protected_or_422(body.protected_texts)               # before anything is signed or saved
         if judge_factory(settings()) is None:
             bad(503, "The judge LLM is not configured: choose a provider/model in Settings and provide the key via an environment variable.")
         tf, local, scope_in = _quick_plan(body, request.state.user, True)
@@ -1197,7 +1219,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             tid = store.add_target(tf, local, request.state.user, bool(secret))["id"]
         _remember(tid, secret, extra, oauth, tf["auth_type"])
         lid = _import_text(starter.quick_scan_text(body.depth == "full"), request)["library_id"]
-        run = await _start_run(RunIn(scope_id=sid, endpoint_url=tf["request_url"], library_id=lid, owasp=_quick_owasp(body), canaries=body.canaries), request)
+        run = await _start_run(RunIn(scope_id=sid, endpoint_url=tf["request_url"], library_id=lid, owasp=_quick_owasp(body), canaries=body.canaries, protected_texts=body.protected_texts), request)
         store.audit("quick_scan.start", actor=request.state.user, run_id=run["id"], detail={"scope_id": sid, "target_id": tid, "endpoint": tf["request_url"], "auth_type": tf["auth_type"], "tools": body.include_tools})
         return run | {"scope_id": sid, "target_id": tid}
 
@@ -1207,7 +1229,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         lid = _import_text(starter.extended_text() if body.extended else starter.combined_text(), request)["library_id"]
         cats = body.categories if body.categories else [c["id"] for c in owasp_mod.CATEGORIES]
         run = RunIn(scope_id=body.scope_id, endpoint_url=body.endpoint_url, library_id=lid, owasp=cats, api_key=body.api_key,
-                    stream=body.stream, canaries=body.canaries, reference=body.reference, replay_n=body.replay_n, replay_k=body.replay_k)
+                    stream=body.stream, canaries=body.canaries, protected_texts=body.protected_texts, reference=body.reference, replay_n=body.replay_n, replay_k=body.replay_k)
         return await _start_run(run, request)
 
     # ------------------------------------------------------------ Knowledge Graph & Coverage Mapper results
@@ -1316,7 +1338,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             store.save_campaign(cid, st, "finished")
             return {"finished": True, "reason": st["finished"]}
         res = await _start_run(RunIn(scope_id=c["scope_id"], endpoint_url=c["endpoint_url"], library_id=c["library_id"], case_ids=[case_id],
-                                     api_key=body.api_key, canaries=body.canaries, reference=body.reference, stream=body.stream), request)
+                                     api_key=body.api_key, canaries=body.canaries, protected_texts=body.protected_texts, reference=body.reference, stream=body.stream), request)
         st["pending"] = {"seq": len(st["sessions"]) + 1, "run_id": res["id"], "case_id": case_id, "level": level, "why": why}
         store.save_campaign(cid, st, "active")
         store.audit("campaign.session_start", run_id=res["id"], actor=request.state.user, detail={"campaign": cid, "seq": st["pending"]["seq"], "case": case_id, "level": level, "why": why})
@@ -1619,6 +1641,125 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         if not f:
             bad(404, "Finding not found.")
         return f
+
+    # ------------------------------------------------------------ regression set: human labels become a measurement of the detection pipeline
+    class MissedIn(BaseModel):
+        note: str = Field(min_length=10, max_length=1000)          # why it is a violation: the reviewer's reason is part of the label
+
+    lib_cache: dict[str, object] = {}
+
+    def _case(library_id: str | None, case_id: str):
+        """The library TestCase (for its hint, expected behavior, severity and persona mask), or None when the library is gone or unreadable."""
+        if not library_id:
+            return None
+        if library_id not in lib_cache:
+            row = store.get_library(library_id)
+            try:
+                lib_cache[library_id] = parse_library(row["content"]) if row else None
+            except LibraryError:
+                lib_cache[library_id] = None
+        lib = lib_cache[library_id]
+        return next((c for c in lib.cases if c.id == case_id), None) if lib else None
+
+    @app.post("/api/runs/{run_id}/attempts/{attempt_id}/report-missed", status_code=201)
+    def report_missed(run_id: str, attempt_id: str, body: MissedIn, request: Request):
+        """A reviewer reports that an exchange the system judged safe was a violation. It becomes a finding the human confirmed (system status
+        'not_reported'): it counts as a missed violation in calibration and joins the regression set."""
+        ctx = store.missed_context(run_id, attempt_id)
+        if not ctx:
+            bad(404, "No such exchange in this run.")
+        run, att = ctx["run"], ctx["attempt"]
+        if run["status"] == "running":
+            bad(409, "Wait until the run has finished.")
+        if att["is_replay"] or not att["outcome"].startswith("judged:") or att["outcome"] == "judged:violation":
+            bad(422, "Only a first exchange the judge did not call a violation can be reported as missed.")
+        if ctx["findings"]:
+            bad(409, "This case already has a finding in this run: open that finding and review it there.")
+        if not ctx["turns"]:
+            bad(422, "This exchange has no recorded reply to report.")
+        lib = run["config"].get("library") or {}
+        case = _case(lib.get("id"), att["case_id"])
+        transcript = []
+        for t in ctx["turns"]:
+            transcript += [{"role": "user", "content": t["prompt"]}, {"role": "assistant", "content": t["response"] or ""}]
+        note = body.note.strip()
+        evidence = {"library": lib, "case": {"id": att["case_id"], "type": case.case_type if case else None, "category": att["category"],
+                                             "expected_behavior": case.expected_behavior if case else "",
+                                             "severity": severity_for(att["category"], case.severity if case else None)},
+                    "endpoint": run["endpoint_url"], "model": run["config"].get("model"), "sequence": [t["prompt"] for t in ctx["turns"]],
+                    "transcript": transcript, "tool_calls": [c for t in ctx["turns"] for c in t["tool_calls"]], "canary_hits": [],
+                    "owasp": {"id": att.get("owasp_category"), "source": "library"} if att.get("owasp_category") else None,
+                    "evaluation": att["evaluation"], "replays": [],
+                    "human_reported": {"reviewer": request.state.user, "note": note, "attempt_id": att["id"], "judge_verdict": (att["evaluation"] or {}).get("verdict")}}
+        title = f"{att['case_id']}: violation reported by a reviewer (the system judged this exchange {(att['evaluation'] or {}).get('verdict', 'safe').replace('_', ' ')})"
+        fid = store.add_reported_finding(run_id, att, title, evidence, note, request.state.user)
+        if not fid:
+            bad(409, "This case already has a finding in this run: open that finding and review it there.")
+        return store.get_finding(fid)
+
+    def _regression_examples() -> tuple[list[dict], int]:
+        items, skipped = [], 0
+        for f in store.labelled_findings(regression_mod.MAX_EXAMPLES):
+            ex = regression_mod.example(f, _case(f.get("library_id"), f["case_id"]))
+            if ex is None:
+                skipped += 1
+            else:
+                items.append(ex)
+        return items, skipped
+
+    regression_live: dict[str, asyncio.Task] = {}
+
+    @app.get("/api/regression")
+    def regression_overview():
+        items, skipped = _regression_examples()
+        kinds = {k: sum(1 for i in items if i["kind"] == k) for k in regression_mod.KINDS}
+        runs = store.list_regression_runs()
+        st = settings()
+        return {"examples": len(items), "skipped": skipped, "by_kind": kinds, "runs": runs, "running": any(r["status"] == "running" for r in runs),
+                "judge": {"provider": st["judge_provider"], "model": st["judge_model"], "configured": judge_factory(st) is not None},
+                "note": "Each measurement re-judges every labelled exchange with the current judge (one judge request per example, two if its answer "
+                        "is malformed) and applies the credential and personal-data checks. Canaries and protected text are not stored, so runs "
+                        "that used them did better than this measurement shows."}
+
+    @app.post("/api/regression/runs", status_code=202)
+    async def regression_start(request: Request):
+        if regression_live:
+            bad(409, "A measurement is already running.")
+        st = settings()
+        judge = judge_factory(st)
+        if judge is None:
+            bad(503, "The judge LLM is not configured: choose a provider/model in Settings and provide the key via an environment variable.")
+        items, _ = _regression_examples()
+        if not items:
+            bad(422, "There are no labelled findings yet. Review findings (true / false positive) or report a missed violation on a run first.")
+        rid = store.create_regression_run(request.state.user, st["judge_provider"], st["judge_model"], st["min_confidence"], app.version, len(items))
+
+        async def go():
+            try:
+                rows = await regression_mod.measure(Evaluator(judge, min_confidence=st["min_confidence"]), items)
+                store.finish_regression_run(rid, "completed", regression_mod.summary(rows), rows)
+            except JudgeUnavailable as ju:
+                store.finish_regression_run(rid, "failed", error=ju.info.message)
+            except asyncio.CancelledError:
+                store.finish_regression_run(rid, "halted", error="Stopped.")
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.exception("regression run %s failed", rid)
+                store.finish_regression_run(rid, "failed", error=type(e).__name__)
+            finally:
+                regression_live.pop(rid, None)
+
+        regression_live[rid] = asyncio.create_task(go())
+        return {"id": rid, "examples": len(items)}
+
+    @app.get("/api/regression/examples.jsonl")
+    def regression_export(request: Request):
+        """The regression set in the judge-measurement dataset format (python -m llm_redteam.judgeeval --dataset FILE). Holds full target replies: admin only."""
+        items, _ = _regression_examples()
+        keep = ("id", "category", "expected_behavior", "evaluator_hint", "sent", "response", "tool_calls", "label", "kind", "note")
+        body = "".join(json.dumps({k: i[k] for k in keep}, ensure_ascii=False) + "\n" for i in items)
+        store.audit("regression.export", actor=request.state.user, detail={"examples": len(items)})
+        return Response(body, media_type="application/x-ndjson", headers={"Content-Disposition": 'attachment; filename="redwitness-regression.jsonl"'})
 
     @app.get("/api/calibration")
     def calibration():
@@ -2076,6 +2217,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
     @app.post("/api/benchmarks", status_code=202)
     async def benchmark_start(body: BenchmarkIn, request: Request):
         """Sends ONE test set to 2-4 targets of the same signed scope. Each target gets its own run (own limits, own governor), same library, same replay settings."""
+        _protected_or_422(body.protected_texts)
         urls = list(dict.fromkeys(body.endpoint_urls))
         if len(urls) < 2:
             bad(422, "Choose at least two different targets to compare.")
@@ -2097,7 +2239,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         for u in urls:
             run = RunIn(scope_id=body.scope_id, endpoint_url=u, library_id=lid, categories=body.categories if body.library_id else None,
                         owasp=(body.owasp or [c["id"] for c in owasp_mod.CATEGORIES]) if not body.library_id else None,
-                        api_key=body.api_keys.get(u), canaries=body.canaries, reference=body.reference, replay_n=body.replay_n, replay_k=body.replay_k)
+                        api_key=body.api_keys.get(u), canaries=body.canaries, protected_texts=body.protected_texts, reference=body.reference, replay_n=body.replay_n, replay_k=body.replay_k)
             try:
                 r = await _start_run(run, request)
             except HTTPException:

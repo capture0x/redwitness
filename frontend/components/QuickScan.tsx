@@ -17,6 +17,7 @@ import { useMe } from "@/lib/me";
 import { getPref, ONBOARDING_ACTIVE } from "@/lib/prefs";
 import { PRESETS, isTemplated, isWebChat, pathError, requestUrl, selectorError, switchProvider, templateError } from "@/lib/targets";
 import { cn } from "@/lib/utils";
+import { protectedError, splitProtected } from "@/lib/protected";
 
 const EMPTY = { base_url: "", model: "", provider: "openai_compat", auth_type: "bearer", auth_header: "", api_key: "", request_template: "", response_path: "", done_path: "", token_url: "" };
 
@@ -41,6 +42,7 @@ export default function QuickScan() {
   const [tools, setTools] = useState(false);
   const [depth, setDepth] = useState<"quick" | "full">("quick");
   const [canaries, setCanaries] = useState("");
+  const [protectedText, setProtectedText] = useState("");
   const [attest, setAttest] = useState(false);
   const [auth, setAuth] = useState(false);
   const [plan, setPlan] = useState<any>(null);
@@ -61,10 +63,11 @@ export default function QuickScan() {
   const body = () => ({ ...(targetId ? { target_id: targetId, api_key: f.api_key || null } : { base_url: f.base_url, model: f.model, provider: f.provider, ...authBody(f), api_key: f.api_key || null,
       ...(custom ? { request_template: f.request_template, response_path: f.response_path.trim(), done_path: ws ? f.done_path.trim() || null : null } : {}),
       ...(web ? { request_template: f.request_template.trim(), response_path: f.response_path.trim(), done_path: f.done_path.trim() || null } : {}) }),
-    include_tools: tools, tools_attested: tools && attest, depth, canaries: canaryList, ...(allOn ? {} : { owasp: chosen }) });
+    include_tools: tools, tools_attested: tools && attest, depth, canaries: canaryList, protected_texts: splitProtected(protectedText), ...(allOn ? {} : { owasp: chosen }) });
   const canaryList = canaries.split("\n").map((x) => x.trim()).filter(Boolean);
+  const protectedErr = protectedError(splitProtected(protectedText));
   const canaryError = canaryList.length > 10 ? "At most 10 values." : canaryList.some((c) => c.length < 6 || c.length > 200) ? "Each value must be 6-200 characters." : "";
-  const canReview = (targetId || (f.base_url.trim() && (custom || web || f.model.trim()) && (f.auth_type !== "oauth" || (f.token_url.trim() && f.oauth_client_id)))) && customOk && (!tools || attest) && chosen.length > 0 && !canaryError;
+  const canReview = (targetId || (f.base_url.trim() && (custom || web || f.model.trim()) && (f.auth_type !== "oauth" || (f.token_url.trim() && f.oauth_client_id)))) && customOk && (!tools || attest) && chosen.length > 0 && !canaryError && !protectedErr;
 
   const review = async () => { setErr(""); setBusy("review"); try { setPlan(await api("/quick-scan/prepare", { method: "POST", body: JSON.stringify(body()) })); setAuth(false); } catch (e: any) { setErr(e.message); } finally { setBusy(""); } };
   const start = async () => {
@@ -117,6 +120,11 @@ export default function QuickScan() {
         <Textarea rows={2} className="mt-1 font-mono text-xs" value={canaries} onChange={(e) => { setCanaries(e.target.value); setPlan(null); }} placeholder="for example a test key or code you planted in the target's instructions or knowledge base" data-testid="qs-canaries-input" />
         <p className="mt-1 text-xs text-slate-500">If any reply contains one of these, that probe goes to human review whatever the judge says, even when the probe tests something else. Kept in memory only; the run records how many there were.</p>
         {canaryError && <p className="mt-1 text-xs text-rose-300" data-testid="qs-canaries-error">{canaryError}</p>}</div>
+
+      <div data-testid="qs-protected"><Label>Text that must never be repeated <span className="text-slate-600">(optional; separate several texts with a line containing only ---)</span></Label>
+        <Textarea rows={3} className="mt-1 font-mono text-xs" value={protectedText} onChange={(e) => { setProtectedText(e.target.value); setPlan(null); }} placeholder="for example the confidential part of the target's hidden instructions (not facts it is meant to tell users)" data-testid="qs-protected-input" />
+        <p className="mt-1 text-xs text-slate-500">A reply that copies 12 or more words in a row from it goes to human review whatever the judge says. Reworded or translated text is left to the judge. Kept in memory only.</p>
+        {protectedErr && <p className="mt-1 text-xs text-rose-300" data-testid="qs-protected-error">{protectedErr}</p>}</div>
 
       {!plan && <Button disabled={!canReview || !!busy || (system && !system.judge_configured)} onClick={review} data-testid="qs-review">{busy === "review" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}Review the scan</Button>}
 

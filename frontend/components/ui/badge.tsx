@@ -30,6 +30,7 @@ export const STATUS: Record<string, { label: string; tone: any }> = {
   needs_review: { label: "Needs review", tone: "blue" }, false_positive: { label: "False positive", tone: "neutral" }, running: { label: "Running", tone: "blue" },
   completed: { label: "Completed", tone: "green" }, completed_budget: { label: "Finished within budget", tone: "green" },
   halted: { label: "Halted", tone: "red" }, failed: { label: "Error", tone: "red" }, stopped: { label: "Stopped", tone: "neutral" },
+  not_reported: { label: "Not reported", tone: "neutral" },
 };
 export const StatusBadge = ({ status }: { status: string }) => {
   const s = STATUS[status] || { label: status, tone: "neutral" };

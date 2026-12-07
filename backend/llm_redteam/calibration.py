@@ -75,4 +75,4 @@ def suggest_threshold(rows: list[dict], target_precision: float = 0.9, min_n: in
 
 def summary(rows: list[dict]) -> dict:
     return {**confusion(rows), "by_category": by_category(rows), "verifier": verifier_stats(rows), "threshold": suggest_threshold(rows),
-            "note": "Recall is measured only over candidates the system surfaced; attempts judged as no violation are not reviewed, so true recall can be lower."}
+            "note": "Recall counts the candidates the system surfaced plus the misses reviewers reported on run pages (Report missed violation); an exchange judged safe that nobody reported is not counted, so true recall can be lower."}
