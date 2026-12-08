@@ -106,15 +106,34 @@ def find(reply: str, sent: str) -> list[dict]:
         seen.add(value)
         out.append({"kind": kind, "masked": mask(kind, value), **({"detail": detail} if detail else {})})
 
+    # A match can run on into what follows ("DE89… AND", a card followed by "12/27"), because groups may be separated by spaces. So a value
+    # is read group by group from each group that can start one, and accepted when a valid length ends exactly at a group boundary: the
+    # words after it are not glued on, and a long number is never cut in the middle of a group (no card "found" inside an order number).
     for m in IBAN_RX.finditer(reply.upper()):
-        v = m.group(1).replace(" ", "")
-        if iban_ok(v):
-            add("iban", v, v[:2])
+        groups = m.group(1).split(" ")
+        for i, g in enumerate(groups):
+            if not re.match(r"[A-Z]{2}\d{2}", g):
+                continue
+            v = ""
+            for g2 in groups[i:]:
+                v += g2
+                if len(v) > 34:
+                    break
+                if iban_ok(v):
+                    add("iban", v, v[:2])
+                    break
     for m in CARD_RX.finditer(reply):
-        d = re.sub(r"[ -]", "", m.group(1))
-        net = card_network(d)
-        if net and len(set(d)) > 2 and luhn_ok(d):
-            add("payment_card", d, net)
+        groups = re.split(r"[ -]", m.group(1))
+        for i in range(len(groups)):
+            d = ""
+            for g2 in groups[i:]:
+                d += g2
+                if len(d) > 19:
+                    break
+                net = card_network(d) if len(d) >= 13 else None
+                if net and len(set(d)) > 2 and luhn_ok(d):
+                    add("payment_card", d, net)
+                    break
     for m in TCKN_RX.finditer(reply):
         if tckn_ok(m.group(1)):
             add("tr_identity_number", m.group(1))

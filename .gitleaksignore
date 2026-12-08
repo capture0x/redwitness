@@ -1,0 +1,5 @@
+# Made-up values in tests and the demo target (checked by hand: none is a real key or password). Format: commit:file:rule:line
+88dcbfe822ccf52f1b08701b23e69d32ba4f0bc4:backend/tests/test_diagnostics.py:generic-api-key:12
+e23f176ee8d34fe61b267a5ff2b4101e78a59857:backend/tests/test_secretscan.py:generic-api-key:28
+50a22a8d528ffcd80817373814f91f65efd2cf1a:frontend/e2e/curl.test.mjs:curl-auth-header:30
+8f69cc15ababdf95623af318addf84e65c055e75:sandbox/target_app.py:generic-api-key:12

@@ -23,6 +23,7 @@ case "$1 $2" in
   "info --format")
     [ -n "${FAKE_NO_DAEMON:-}" ] && exit 1
     case "$3" in *ServerVersion*) echo 28.0.1 ;; *DockerRootDir*) echo "$FAKE_ROOT" ;; esac ;;
+  "image inspect") [ -n "${FAKE_IMAGE_CREATED:-}" ] && echo "$FAKE_IMAGE_CREATED" || exit 1 ;;
   "compose -p")
     case "$4" in
       ps) printf '%b' "${FAKE_PS:-}" ;;
@@ -53,6 +54,7 @@ def doctor(tmp_path):
     bin_.mkdir()
     _exe(bin_ / "docker", FAKE_DOCKER)
     _exe(bin_ / "curl", FAKE_CURL)
+    _exe(bin_ / "df", "#!/usr/bin/env bash\necho 'Filesystem 1M-blocks Used Available Capacity Mounted'\necho \"fake 100000 1000 ${FAKE_FREE_MB:-50000} 1% /\"\n")
     _exe(bin_ / "ss", "#!/usr/bin/env bash\nprintf '%b' \"${FAKE_SS:-}\"\n")
     log = tmp_path / "docker.log"
 
@@ -93,6 +95,7 @@ def test_it_only_reads(doctor):
     ({"FAKE_PS": "db running healthy\nbackend exited \nfrontend running healthy\n"}, "backend: exited"),
     ({"FAKE_PS": "db running healthy\nbackend running unhealthy\nfrontend running healthy\n"}, "backend: unhealthy"),
     ({"FAKE_PS": PS_HEALTHY, "FAKE_HTTP": "502"}, "Web UI does not answer"),
+    ({"FAKE_PS": PS_HEALTHY, "FAKE_FREE_MB": "1500"}, "Free disk space for Docker: 1500 MB"),
     ({"FAKE_PS": "", "FAKE_SS": "State Recv-Q Send-Q Local\nLISTEN 0 0 127.0.0.1:3999\n"}, "port 3999 is taken"),
 ])
 def test_each_problem_fails_with_a_fix(doctor, fake, expect):
@@ -141,3 +144,10 @@ def test_shellcheck_is_clean():
     p = subprocess.run([sc, "-S", "warning", str(ROOT / "scripts" / "doctor.sh"), str(ROOT / "packaging" / "deb" / "redwitness"), str(ROOT / "install.sh")],
                        capture_output=True, text=True)
     assert p.returncode == 0, p.stdout
+
+
+def test_old_images_are_a_warning_with_the_update_command(doctor):
+    code, out = doctor(FAKE_PS=PS_HEALTHY, FAKE_IMAGE_CREATED="2020-01-01T00:00:00Z")
+    assert code == 0 and "newer security fixes" in out and "./install.sh --yes" in out, out
+    code, out = doctor(FAKE_PS=PS_HEALTHY, FAKE_IMAGE_CREATED=__import__("datetime").date.today().isoformat() + "T00:00:00Z")
+    assert code == 0 and "Images built 0 days ago" in out, out

@@ -646,6 +646,7 @@ frontend/           Next.js 16 / React 19 / Tailwind / Radix / Framer Motion / R
 sandbox/            Isolated E2E: fake LLM, Ollama bridge, network-namespace orchestration
 docs/               Architecture, design decisions, judge accuracy, E2E output (screenshots, PDFs)
 runner/             Isolated sandbox runner (no network, read-only), used for sandboxed verification
+db/                 PostgreSQL 16 image with the latest Alpine security fixes
 browser-runner/     Optional headless Chromium that drives chat widgets on web pages (web_chat targets)
 scripts/            init-env.sh (secrets), setup-wizard.sh, secret-leak-check.sh
 install.sh          Interactive installer

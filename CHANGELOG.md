@@ -2,6 +2,19 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## Unreleased
+
+### Fixed
+
+- **An IBAN or a card number followed by more text was missed by the personal-data check.** Groups of a number may be separated by spaces, so the check also took in what came after it (`DE89… and thanks`, a card followed by its expiry date `4539 1488 0343 6467 12/27`), the result had an invalid length, and the value was not reported; of two IBANs in a row only one was found. A number is now read group by group and accepted when a valid length ends at a group boundary, so what follows is not glued on, and a long number written without breaks (an order number) is still never cut into a "card". Found by the new property-based tests.
+- **Security fixes in the images.** The images now take the system security fixes published after their base images were built (`apt-get upgrade`, `apk upgrade`), and the web UI and browser runner no longer ship npm, which is needed only to build and carried its own vulnerable dependencies. The database runs from a thin image on the official PostgreSQL 16 one with the Alpine fixes added (same server, same data). A scan of the rebuilt images finds no high or critical vulnerability that has a fix (it found 26 to 51 per image before).
+- **Installs and updates now get those fixes.** `install.sh`, `redwitness update` and the first start after a package upgrade download the newest base and database images before building; before, the images first downloaded were used forever. Without network access the images on the machine are used, as before. The doctor warns when the images are more than 45 days old.
+
+### Added
+
+- **More checks in CI:** a secret scan of the whole git history (gitleaks; the made-up test values are listed in `.gitleaksignore`), a vulnerability scan of every image in the install test that fails on a critical one with a fix (trivy), `npm audit` for the browser runner, an access matrix that calls every API route without a session, as each role and without the CSRF header, and property-based tests (hypothesis) for the HTML and CSV escaping of reports, canaries, protected text, personal data, the diagnostics masking and the target address check.
+- **Supply chain:** every GitHub Action is pinned to a commit SHA (a moved tag cannot change what runs in the release workflow), Dependabot also watches the browser runner and the base images, and it proposes a new version only after it has been public for 7 days (security updates are not held).
+
 ## [1.8.2](https://github.com/capture0x/redwitness/releases/tag/v1.8.2) - 2026-12-07
 
 ### Added

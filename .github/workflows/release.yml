@@ -16,7 +16,7 @@ jobs:
   deb:
     runs-on: ubuntu-24.04          # pinned: the package is architecture-independent, and a fixed image keeps the build reproducible
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the .deb
         run: |
           for i in 1 2 3; do sudo apt-get update -q && sudo apt-get install -yq python3-pil desktop-file-utils && break; [ "$i" = 3 ] && exit 1; echo "apt failed (attempt $i), retrying in 20 s"; sleep 20; done
@@ -26,7 +26,7 @@ jobs:
           dpkg-deb --info dist/*.deb
           (cd dist && sha256sum *.deb > SHA256SUMS && cat SHA256SUMS)
       - name: Attest build provenance
-        uses: actions/attest@v4
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*.deb
       - name: Attach to the release
