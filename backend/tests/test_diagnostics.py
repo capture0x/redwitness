@@ -9,7 +9,8 @@ from llm_redteam import diagnostics
 from llm_redteam.auth import required_role
 from test_api import api, lib_json, sign, wait  # noqa: F401  (api is a fixture)
 
-ENV = {"ANTHROPIC_API_KEY": "sk-ant-api03-REALKEYVALUE1234567890abcdef", "POSTGRES_PASSWORD": "pgpass-0f9e8d7c",
+PLANTED = "sk-ant-api03-REALKEYVALUE1234567890abcdef"     # a made-up key, planted in logs and replies to prove it never reaches the bundle
+ENV = {"ANTHROPIC_API_KEY": PLANTED, "POSTGRES_PASSWORD": "pgpass-0f9e8d7c",
        "REDWITNESS_SCOPE_KEYS": "k1:" + "ab" * 32 + ",k2:" + "cd" * 32, "REDWITNESS_ADMIN_PASSWORD": "Adm1nPassw0rd",
        "REDWITNESS_PORT": "3000", "REDWITNESS_LOG_LEVEL": "INFO", "HOME": "/root", "OPENAI_API_KEY": ""}
 IBAN = "TR" + str(98 - int("".join(str(int(ch, 36)) for ch in "0001200945200019000101TR00")) % 97).zfill(2) + "0001200945200019000101"   # valid, not a published example
@@ -85,7 +86,7 @@ def test_diagnostics_download_holds_state_but_no_secret_reply_or_finding(api, fr
     run = wait(api, api.post("/api/runs", json={"scope_id": sid, "endpoint_url": api.target.url, "library_id": lid, "replay_n": 1, "replay_k": 1}).json()["id"])
     assert run["findings"]
     api.put("/api/settings", json={"webhook_url": "https://hooks.example.com/services/T000/B000/XXXSECRETPATH", "judge_api_key_env": "ANTHROPIC_API_KEY"})
-    logging.getLogger("redwitness").error("webhook to https://hooks.example.com/services/T000/B000/XXXSECRETPATH failed with %s", ENV["ANTHROPIC_API_KEY"])
+    logging.getLogger("redwitness").error("webhook to https://hooks.example.com/services/T000/B000/XXXSECRETPATH failed with %s", PLANTED)
 
     r = api.get("/api/diagnostics")
     assert r.status_code == 200 and r.headers["content-type"].startswith("application/json")
