@@ -39,7 +39,7 @@ VERSION="$(cat .installed-version 2>/dev/null || cat VERSION 2>/dev/null || grep
 VERSION="${VERSION:-unknown}"
 # The same advice in the words of how RedWitness was installed: the .deb workspace has .installed-version, an install.sh folder does not
 if [ -e .installed-version ]; then APPLY="redwitness restart"; START="redwitness"; UPDATE="redwitness update"; LOGS="redwitness logs"
-else APPLY="docker compose up -d"; START="./install.sh (or docker compose up -d)"; UPDATE="docker compose up -d --build"; LOGS="docker compose -p $PROJECT logs --tail 50"; fi
+else APPLY="docker compose up -d"; START="./install.sh (or docker compose up -d)"; UPDATE="./install.sh --yes"; LOGS="docker compose -p $PROJECT logs --tail 50"; fi
 printf '%sRedWitness doctor%s  (version %s, folder %s)\n' "$B" "$N" "$VERSION" "$PWD"
 
 # ------------------------------------------------------------------ machine
@@ -161,6 +161,12 @@ else
     if [ -z "$BV" ]; then warn "Could not read the running version from the backend"
     elif [ "$VERSION" != unknown ] && [ "$BV" != "$VERSION" ]; then warn "The running backend is version $BV, these files are $VERSION" "Apply them: $UPDATE"
     else ok "Running version $BV"; fi
+  fi
+  BUILT="$(docker image inspect --format '{{.Created}}' "${PROJECT}-backend" 2>/dev/null | cut -c1-10)"
+  if [ -n "$BUILT" ] && BUILT_S="$(date -d "$BUILT" +%s 2>/dev/null)"; then
+    AGE=$(( ($(date +%s) - BUILT_S) / 86400 ))
+    if [ "$AGE" -gt 45 ]; then warn "The images were built $AGE days ago: newer security fixes for their system packages are not in them" "Rebuild with the latest fixes: $UPDATE"
+    else ok "Images built $AGE day$([ "$AGE" = 1 ] || echo s) ago"; fi
   fi
   CODE="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:${PORT}/login" 2>/dev/null || true)"
   if [ "$CODE" = 200 ]; then ok "Web UI answers on http://localhost:${PORT}"

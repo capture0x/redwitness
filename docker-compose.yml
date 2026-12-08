@@ -5,7 +5,7 @@ name: redwitness
 
 services:
   db:
-    image: postgres:16-alpine
+    build: ./db           # postgres:16-alpine with the latest Alpine security fixes (db/Dockerfile)
     restart: unless-stopped
     environment:
       POSTGRES_USER: redwitness

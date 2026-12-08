@@ -30,7 +30,7 @@ Usage: redwitness [command]
   setup       change the judge key, the port or the sandbox runner
   doctor      check Docker, the configuration and the running stack, and say how to fix each problem
   password    show the first admin password
-  update      apply the installed package version and rebuild
+  update      apply the installed package version and rebuild with the latest security fixes
   reset       stop and DELETE all data (database, findings, settings)
   version     print the version
   help        this text
@@ -78,7 +78,7 @@ sync_workspace() {
   [ -d "$SHARE" ] || die "RedWitness files not found in $SHARE (reinstall the package)."
   mkdir -p "$HOME_DIR"
   if [ "$(cat "$HOME_DIR/.installed-version" 2>/dev/null)" != "$VERSION" ] || [ "${1:-}" = force ]; then
-    for d in backend frontend runner browser-runner scripts; do
+    for d in backend frontend runner browser-runner db scripts; do
       rm -rf "${HOME_DIR:?}/$d"
       cp -a "$SHARE/$d" "$HOME_DIR/$d"
     done
@@ -114,6 +114,14 @@ first_setup() {
 
 start() {
   docker_ready; sync_workspace; FIRST=0; first_setup "$@"
+  # After an install, a package upgrade or 'redwitness update': newest base and database images, so the build includes the security fixes
+  # published since they were downloaded. Without network access the images already on this machine are used.
+  if [ "$FIRST" = 1 ] || [ "${FORCE_PULL:-0}" = 1 ] || [ "$(cat "$HOME_DIR/.running-version" 2>/dev/null)" != "$VERSION" ]; then
+    bold "Getting the latest base images (security fixes)..."
+    compose pull --ignore-buildable --quiet || red "Could not download newer images; using the ones on this machine."
+    compose build --pull || { red "Could not check for newer base images; building with the ones on this machine."; compose build; } \
+      || die "The build failed. For a checklist, run: redwitness doctor"
+  fi
   bold "Starting RedWitness (the first build takes a few minutes)..."
   if ! compose up -d --build --wait --wait-timeout 600; then
     red "Something did not become healthy. Last lines of each service:"
@@ -175,7 +183,7 @@ EOF
   setup)    sync_workspace; [ -e "$HOME_DIR/.env" ] || (cd "$HOME_DIR" && ./scripts/init-env.sh); (cd "$HOME_DIR" && ./scripts/setup-wizard.sh "$@"); echo "Apply with: redwitness restart" ;;
   doctor)   sync_workspace; (cd "$HOME_DIR" && REDWITNESS_PROJECT="$PROJECT" ./scripts/doctor.sh) ;;
   password) [ -e "$HOME_DIR/.env" ] || die "No configuration yet. Run: redwitness"; echo "admin / $(grep -E '^REDWITNESS_ADMIN_PASSWORD=' "$HOME_DIR/.env" | cut -d= -f2-)   (if you changed it on the Users page, this one no longer works)" ;;
-  update)   docker_ready; sync_workspace force; start; echo "$VERSION" > "$HOME_DIR/.running-version" ;;
+  update)   docker_ready; sync_workspace force; FORCE_PULL=1 start; echo "$VERSION" > "$HOME_DIR/.running-version" ;;
   reset)
     docker_ready
     [ -e "$HOME_DIR/docker-compose.yml" ] || die "Nothing to reset."

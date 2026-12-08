@@ -46,8 +46,13 @@ if command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | awk '{print $4}' | gre
   fi
 fi
 
+# Newest base images and database image, so the build includes the security fixes published since they were first downloaded.
+# Without network access the images already on this machine are used.
+bold "Getting the latest base images (security fixes)..."
+docker compose pull --ignore-buildable --quiet || red "Could not download newer images; using the ones on this machine."
 bold "Building and starting (the first build takes a few minutes)..."
-if ! docker compose up -d --build --wait --wait-timeout 420; then
+docker compose build --pull || { red "Could not check for newer base images; building with the ones on this machine."; docker compose build; } || die "The build failed. For a checklist, run: ./scripts/doctor.sh"
+if ! docker compose up -d --wait --wait-timeout 420; then
   red "Something did not become healthy. Last lines of each service:"
   docker compose ps
   docker compose logs --tail 20

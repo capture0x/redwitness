@@ -29,7 +29,7 @@ You will get an answer as soon as a maintainer can read it. Please give us reaso
 
 ## How the code is checked
 
-Every push and pull request runs the test suite (with a coverage floor and a robustness test that sends malformed input to every API route), CodeQL code scanning, and dependency audits for Python and npm. Releases carry a `SHA256SUMS` file and a signed build provenance attestation (see the README).
+Every push and pull request runs the test suite (with a coverage floor, a robustness test that sends malformed input to every API route, an access matrix that calls every route without a session, as each role and without the CSRF header, and property-based tests of the escaping, masking and detection rules), CodeQL code scanning, a secret scan of the whole git history, and dependency audits for Python and npm. The install tests scan every image for vulnerabilities and fail on a critical one that has a fix. Every GitHub Action is pinned to a commit SHA. Releases carry a `SHA256SUMS` file and a signed build provenance attestation (see the README).
 
 ## Using the tool responsibly
 
