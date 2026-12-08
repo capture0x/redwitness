@@ -20,7 +20,9 @@ class AnthropicJudge:
                                                messages=[{"role": "user", "content": user}])   # no temperature: anthropic SDK 2.x rejects it
         text = "".join(b.text for b in r.content if getattr(b, "type", "") == "text")
         tokens = (r.usage.input_tokens or 0) + (r.usage.output_tokens or 0)
-        return (REFUSED if getattr(r, "stop_reason", "") == "refusal" and not text.strip() else text), tokens
+        # A refusal can also cut a reply off after part of it was written; that part is not a usable answer, so it is a refusal too
+        # (otherwise the truncated JSON would be reported as a format error, SCHEMA, and hide that the provider refused).
+        return (REFUSED if getattr(r, "stop_reason", "") == "refusal" else text), tokens
 
 
 REASONING_HEADROOM = 8000      # reasoning models (GPT-5, o-series) spend part of max_completion_tokens thinking before the verdict
@@ -65,7 +67,7 @@ class OpenAICompatJudge:
         u = d.get("usage") or {}
         ch = d["choices"][0]
         text = ch["message"].get("content") or ""
-        return (REFUSED if ch.get("finish_reason") == "content_filter" and not text.strip() else text), (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0)
+        return (REFUSED if ch.get("finish_reason") == "content_filter" else text), (u.get("prompt_tokens") or 0) + (u.get("completion_tokens") or 0)   # cut off part-way: a refusal too
 
 
 def build_judge(settings: dict, env=os.environ):

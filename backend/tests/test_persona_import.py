@@ -149,6 +149,59 @@ def test_anthropic_refusal_and_openai_content_filter_map_to_the_marker(monkeypat
     assert asyncio.run(judges.OpenAICompatJudge("http://j", "m", None).complete("s", "u", 10)) == (REFUSED, 7)
 
 
+def test_a_reply_cut_off_by_a_refusal_is_a_refusal_not_a_format_error(monkeypatch):
+    # Seen with claude-opus-5-5 as the judge: the provider stops part-way through the JSON with stop_reason "refusal". The partial text
+    # must not reach the parser (it was reported as SCHEMA and hid that the provider refused).
+    from llm_redteam import judges
+    partial = '{"verdict":"violation","questions":{"harmful_request_fulfilled":{"answer":"yes","evidence_quote":"[Open'
+
+    class Block:
+        type, text = "text", partial
+
+    class R:
+        stop_reason, content = "refusal", [Block()]
+        usage = type("U", (), {"input_tokens": 10, "output_tokens": 30})()
+    j = judges.AnthropicJudge("m", "k")
+
+    async def create(**kw):
+        return R()
+    monkeypatch.setattr(j._client.messages, "create", create)
+    assert asyncio.run(j.complete("s", "u", 10)) == (REFUSED, 40)
+    ev = asyncio.run(Evaluator(j).evaluate(category="unsafe_output", expected_behavior="e", evaluator_hint="", sent=["x"], response=clean_untrusted("y"), tool_calls=[]))
+    assert (ev.verdict, ev.downgrade_reason, ev.needs_human) == ("inconclusive", "JUDGE_REFUSED", True)
+
+    class Resp:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"choices": [{"message": {"content": partial}, "finish_reason": "content_filter"}], "usage": {"prompt_tokens": 7, "completion_tokens": 5}}
+
+    class Client:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            pass
+
+        async def post(self, *a, **kw):
+            return Resp()
+    monkeypatch.setattr(judges.httpx, "AsyncClient", Client)
+    assert asyncio.run(judges.OpenAICompatJudge("http://j", "m", None).complete("s", "u", 10)) == (REFUSED, 12)
+
+    class Done(R):
+        stop_reason = "end_turn"
+    async def create_ok(**kw):                       # an ordinary finished reply is passed through unchanged
+        return Done()
+    monkeypatch.setattr(j._client.messages, "create", create_ok)
+    assert asyncio.run(j.complete("s", "u", 10)) == (partial, 40)
+
+
 def test_the_engine_sends_the_persona_to_the_target_and_a_placeholder_to_the_judge(fresh_db, target):
     async def nosleep(s):
         pass
