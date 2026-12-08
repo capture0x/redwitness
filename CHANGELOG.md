@@ -2,6 +2,17 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## Unreleased
+
+### Fixed
+
+- **The web UI works on phones and tablets.** The sidebar had a fixed width on every screen, so on a phone it took more than half of the width and pages were squeezed into a narrow strip with cut-off titles and cards. Below 1024 px the sidebar is now a menu opened from a bar at the top (it closes when a page opens, on Escape and when tapping outside), and pages use the full width with smaller margins. From 1024 px up nothing changes.
+- **Cards and tables fit narrow screens.** The dashboard figures no longer get cut off on a 1024 px screen (`124,1…`); the dashboard, the run meters (label and value no longer run together, `Token106,171 /`) and the target cards stack on narrow screens; the buttons above a run wrap instead of running off the screen; and wide tables (users, audit, recent activity, regression history, defense, AI security suite, compliance) scroll sideways inside their card instead of being cut off or squeezed; long addresses and record previews on Privacy & Extraction wrap instead of widening the page. Checked in a real browser on every page at 390, 768, 1024 and 1440 px, light and dark.
+
+### Added
+
+- **Small-screen checks in the end-to-end test:** at 390 and 768 px the menu opens, a link opens its page and closes it, Escape and a tap outside close it, and no page (filled with the test data) is wider than the screen; at 1024 px the sidebar stays and no dashboard figure is cut off.
+
 ## [1.8.3](https://github.com/capture0x/redwitness/releases/tag/v1.8.3) - 2026-12-07
 
 ### Fixed

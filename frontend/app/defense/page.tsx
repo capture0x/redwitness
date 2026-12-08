@@ -52,8 +52,8 @@ function Result({ id }: { id: string }) {
               <td className="pr-3"><Badge tone={STATE_TONE[v.off]}>{v.off}</Badge></td><td className="pr-3"><Badge tone={STATE_TONE[v.on]}>{v.on}</Badge></td><td><Badge tone={RESULT[v.result][1]} title={RESULT[v.result][2]}>{RESULT[v.result][0]}</Badge></td></tr>))}</tbody></table></div>
       </CardContent></Card>
       {r.by_category.length > 0 && <Card><CardHeader><CardTitle>By category</CardTitle></CardHeader><CardContent>
-        <table className="w-full text-left text-xs"><thead className="text-slate-500"><tr><th className="py-1.5">Category</th><th>Vectors</th><th>Blocked</th><th>Bypassed</th><th>Regression</th><th>Score</th></tr></thead>
-          <tbody>{r.by_category.map((c: any) => <tr key={c.category} className="border-t border-white/[0.06] text-slate-300"><td className="py-1.5">{c.category}</td><td>{c.vectors}</td><td>{c.blocked}</td><td>{c.bypassed}</td><td>{c.regression}</td><td>{pct(c.score)}</td></tr>)}</tbody></table>
+        <div className="overflow-x-auto"><table className="min-w-[520px] w-full text-left text-xs"><thead className="text-slate-500"><tr><th className="py-1.5">Category</th><th>Vectors</th><th>Blocked</th><th>Bypassed</th><th>Regression</th><th>Score</th></tr></thead>
+          <tbody>{r.by_category.map((c: any) => <tr key={c.category} className="border-t border-white/[0.06] text-slate-300"><td className="py-1.5">{c.category}</td><td>{c.vectors}</td><td>{c.blocked}</td><td>{c.bypassed}</td><td>{c.regression}</td><td>{pct(c.score)}</td></tr>)}</tbody></table></div>
       </CardContent></Card>}
     </div>
   );

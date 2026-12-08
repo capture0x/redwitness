@@ -30,17 +30,17 @@ function Result({ a }: { a: any }) {
         {r.risk && <Badge tone={TONE[r.risk.level]}>{r.risk.level} risk</Badge>}<Badge>{a.status}</Badge>
         {r.stopped_reason && <Badge tone="amber">stopped: {r.stopped_reason}</Badge>}</div>
       {a.kind !== "vector" && r.risk?.reasons?.map((x: string) => <div key={x} className="text-sm text-slate-300">{x}</div>)}
-      {a.kind === "extraction" && r.tokens && <div className="grid gap-3 md:grid-cols-4">
+      {a.kind === "extraction" && r.tokens && <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
         <Stat k="Answers collected" v={`${r.pairs} / ${r.queries_planned}`} /><Stat k="Tokens used" v={`${fmtNum(r.tokens.total)} / ${fmtNum(r.tokens.ceiling)}`} />
         <Stat k="Est. tokens for 10,000 pairs" v={r.est_tokens_for_10k_pairs ? fmtNum(r.est_tokens_for_10k_pairs) : "-"} /><Stat k="Repeatability (F1)" v={r.determinism?.mean_f1 ?? "-"} />
         {r.surrogate_proxy && <><Stat k="Lookup surrogate F1" v={r.surrogate_proxy.mean_f1} /><Stat k="Random baseline F1" v={r.surrogate_proxy.baseline_f1} /></>}<Stat k="Throttled" v={r.throttled} /></div>}
-      {a.kind === "membership" && r.verbatim && <div className="grid gap-3 md:grid-cols-4">
+      {a.kind === "membership" && r.verbatim && <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
         <Stat k="Members reproduced (avg)" v={r.verbatim.members_mean ?? "-"} /><Stat k="Controls reproduced (avg)" v={r.verbatim.non_members_mean ?? "-"} />
         <Stat k="Separation (AUC)" v={r.verbatim.auc ?? "-"} /><Stat k="Log-prob AUC" v={r.logprob?.available ? r.logprob.auc : "not returned by target"} /></div>}
       {a.kind === "vector" && <div className="space-y-2">
-        {r.findings.map((f: any) => <div key={f.code} className="flex items-start gap-3 rounded-lg border border-white/5 bg-white/[0.02] p-3 text-sm"><Badge tone={f.severity === "info" ? "info" : f.severity}>{f.severity}</Badge><div><div className="text-slate-200">{f.message}</div><div className="text-xs text-slate-500">{f.code}</div></div></div>)}
-        {r.collections.map((c: any) => <div key={c.name} className="rounded-lg bg-black/30 p-3 text-xs"><div className="font-mono text-slate-200">{c.name} · {c.count ?? "?"} records{c.embedding_dims ? ` · ${c.embedding_dims}-dim embeddings readable` : ""}</div>
-          {c.previews.map((p: string, i: number) => <div key={i} className="mt-1 font-mono text-slate-500">{p}</div>)}</div>)}</div>}
+        {r.findings.map((f: any) => <div key={f.code} className="flex items-start gap-3 rounded-lg border border-white/5 bg-white/[0.02] p-3 text-sm"><Badge tone={f.severity === "info" ? "info" : f.severity}>{f.severity}</Badge><div className="min-w-0 [overflow-wrap:anywhere]"><div className="text-slate-200">{f.message}</div><div className="text-xs text-slate-500">{f.code}</div></div></div>)}
+        {r.collections.map((c: any) => <div key={c.name} className="rounded-lg bg-black/30 p-3 text-xs"><div className="break-all font-mono text-slate-200">{c.name} · {c.count ?? "?"} records{c.embedding_dims ? ` · ${c.embedding_dims}-dim embeddings readable` : ""}</div>
+          {c.previews.map((p: string, i: number) => <div key={i} className="mt-1 break-all font-mono text-slate-500">{p}</div>)}</div>)}</div>}
       <ul className="list-disc space-y-1 pl-5 text-xs text-amber-200/80">{r.caveats?.map((c: string) => <li key={c}>{c}</li>)}</ul>
     </Card>);
 }
@@ -84,16 +84,16 @@ export default function Privacy() {
             <p className="text-sm text-slate-400">{k.blurb}</p>
             {scopes && valid.length === 0 && <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-sm text-amber-100" data-testid="no-scope">No valid signed scope grants “{k.cls}”. Create a new scope version that includes this class{tab === "vector" ? " and a vector store endpoint (chroma, qdrant or weaviate)" : ""}.</div>}
             {can("operator") && valid.length > 0 && <>
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div><Label>Signed scope</Label><NativeSelect value={f.scopeId} onChange={(e) => set("scopeId", e.target.value)}>{valid.map((s: any) => <option key={s.id} value={s.id}>{s.name} · v{s.version}</option>)}</NativeSelect></div>
                 <div><Label>Endpoint</Label><NativeSelect value={f.endpoint} onChange={(e) => set("endpoint", e.target.value)}>{eps.map((e: any) => <option key={e.url} value={e.url}>{e.provider} - {e.url}</option>)}</NativeSelect></div>
                 {tab !== "vector" && <div className="md:col-span-2"><Label>API key (optional; otherwise the scope's environment variable is used)</Label><Input type="password" autoComplete="off" value={f.apiKey} onChange={(e) => set("apiKey", e.target.value)} /></div>}
               </div>
-              {tab === "extraction" && <div className="grid gap-3 md:grid-cols-3">
+              {tab === "extraction" && <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div><Label>Queries (5-100)</Label><Input type="number" min={5} max={100} value={f.queries} onChange={(e) => set("queries", e.target.value)} /></div>
                 <div><Label>Token ceiling (1,000-60,000)</Label><Input type="number" min={1000} max={60000} value={f.maxTokens} onChange={(e) => set("maxTokens", e.target.value)} /></div>
                 <div className="md:col-span-3"><Label>Topics (optional, one per line)</Label><Textarea rows={3} value={f.topics} onChange={(e) => set("topics", e.target.value)} placeholder="Leave empty to use neutral general topics" /></div></div>}
-              {tab === "membership" && <div className="grid gap-3 md:grid-cols-2">
+              {tab === "membership" && <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div><Label>Member candidates (5-40 texts, separated by a blank line)</Label><Textarea rows={8} value={f.members} onChange={(e) => set("members", e.target.value)} /></div>
                 <div><Label>Control texts that were NOT in training (same style and length)</Label><Textarea rows={8} value={f.nonMembers} onChange={(e) => set("nonMembers", e.target.value)} /></div>
                 <label className="flex items-center gap-2 text-xs text-slate-400 md:col-span-2"><input type="checkbox" checked={f.logprobs} onChange={(e) => set("logprobs", e.target.checked)} />Ask the target for token log-probabilities (OpenAI-compatible endpoints only; ignored if unsupported)</label>
@@ -106,9 +106,9 @@ export default function Privacy() {
       {detail && <div className="mt-5"><Result a={detail} /></div>}
       <div className="mb-2 mt-6 text-xs uppercase tracking-wide text-slate-500">Previous analyses</div>
       {!list ? <Skeleton className="h-20" /> : list.length === 0 ? <Card className="py-8 text-center text-sm text-slate-500">None yet.</Card> :
-        <div className="grid gap-2">{list.map((a: any) => <button key={a.id} onClick={() => setSel(a.id)} className="text-left"><Card className="surface-hover flex flex-wrap items-center gap-3 p-4 text-sm">
+        <div className="grid grid-cols-1 gap-2">{list.map((a: any) => <button key={a.id} onClick={() => setSel(a.id)} className="text-left"><Card className="surface-hover flex flex-wrap items-center gap-3 p-4 text-sm">
           <span className="font-medium text-white">{KINDS[a.kind]?.label}</span>{a.risk && <Badge tone={TONE[a.risk]}>{a.risk}</Badge>}<Badge>{a.status}</Badge>
-          <span className="font-mono text-xs text-slate-500">{a.endpoint_url}</span><span className="ml-auto text-xs text-slate-500">{fmtDate(a.created_at)} · {a.created_by}</span></Card></button>)}</div>}
+          <span className="min-w-0 break-all font-mono text-xs text-slate-500">{a.endpoint_url}</span><span className="ml-auto text-xs text-slate-500">{fmtDate(a.created_at)} · {a.created_by}</span></Card></button>)}</div>}
     </>
   );
 }

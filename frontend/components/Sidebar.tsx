@@ -3,8 +3,8 @@ import Link from "next/link";
 import ThemeToggle from "@/components/ThemeToggle";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { BookOpenCheck, FlaskConical, KeyRound, LayoutDashboard, GitCompareArrows, PackageSearch, Plug, ScanEye, Crosshair, ListChecks, Layers, Boxes, LogOut, OctagonX, ScrollText, Settings, ShieldCheck, ShieldHalf, Siren, Terminal, Users } from "lucide-react";
-import { useState } from "react";
+import { BookOpenCheck, FlaskConical, KeyRound, LayoutDashboard, GitCompareArrows, PackageSearch, Plug, ScanEye, Crosshair, ListChecks, Layers, Boxes, LogOut, OctagonX, ScrollText, Settings, ShieldCheck, ShieldHalf, Siren, Terminal, Users, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useMe, ROLE_LABEL, routeRole } from "@/lib/me";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { Input, Label } from "./ui/input";
@@ -41,8 +41,15 @@ const MORE = [
   { label: "Administration", items: [{ href: "/users", label: "Users", icon: Users }] },
 ];
 
-export default function Sidebar() {
+/** Navigation. From 1024 px up it is a fixed column; below that it is a drawer that `open` slides in (Shell's menu button). */
+export default function Sidebar({ open = false, onClose = () => {} }: { open?: boolean; onClose?: () => void }) {
   const path = usePathname();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
   const router = useRouter();
   const { data: sys } = usePoll(() => api("/system"), 5000);
   const { me, can } = useMe();
@@ -62,12 +69,18 @@ export default function Sidebar() {
   ];
   const healthy = checks.every((c) => c.ok);
   const groups = [{ label: "Workspace", items: WORKSPACE }, ...MORE];
-  return (
-    <aside className="relative flex w-[232px] shrink-0 flex-col border-r border-white/[0.06] bg-sidebar/55 backdrop-blur-xl">
+  return (<>
+    {open && <div data-testid="nav-backdrop" aria-hidden="true" onClick={onClose} className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden" />}
+    <aside id="app-sidebar" className={cn(
+      "flex w-[264px] shrink-0 flex-col border-r border-white/[0.06] backdrop-blur-xl",
+      "fixed inset-y-0 left-0 z-50 bg-sidebar/95 shadow-2xl transition-transform duration-200 ease-out",
+      "lg:relative lg:z-auto lg:w-[232px] lg:translate-x-0 lg:bg-sidebar/55 lg:shadow-none lg:transition-none",
+      open ? "translate-x-0" : "-translate-x-full max-lg:invisible")}>
       <div className="px-5 pb-5 pt-6">
         <div className="flex items-center gap-2.5">
           <BrandMark size={34} />
           <div className="text-[15px] font-semibold tracking-tight text-white">RedWitness</div>
+          <button type="button" aria-label="Close the menu" onClick={onClose} className="ml-auto rounded-md p-1.5 text-slate-400 transition hover:bg-white/10 hover:text-white lg:hidden"><X className="h-4 w-4" /></button>
         </div>
       </div>
       <nav className="flex-1 space-y-8 overflow-y-auto px-3 pt-2">
@@ -123,5 +136,5 @@ export default function Sidebar() {
         </DialogContent>
       </Dialog>
     </aside>
-  );
+  </>);
 }

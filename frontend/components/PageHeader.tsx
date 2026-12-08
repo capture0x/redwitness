@@ -3,7 +3,7 @@ export default function PageHeader({ title, sub, right }: { title: string; sub?:
   return (
     <Fade className="mb-9 flex flex-wrap items-end justify-between gap-5">
       <div><h1 className="text-[26px] font-semibold leading-tight tracking-tight text-white">{title}</h1>{sub && <p className="mt-2 max-w-2xl text-[13.5px] leading-relaxed text-slate-400">{sub}</p>}</div>
-      {right && <div className="flex items-center gap-2.5">{right}</div>}
+      {right && <div className="flex flex-wrap items-center gap-2.5">{right}</div>}
     </Fade>
   );
 }

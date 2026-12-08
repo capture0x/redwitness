@@ -16,7 +16,7 @@ export default function RecentActivity({ runs, loading }: { runs?: any[] | null;
         <Link href="/findings" className="inline-flex items-center gap-1 text-[12px] font-medium text-indigo-300 transition hover:text-indigo-200">All findings<ArrowUpRight className="h-3 w-3" /></Link></CardHeader>
       <CardContent className="pt-4">
         {loading ? <RowsSkeleton rows={5} /> : !runs?.length ? <p className="py-10 text-center text-sm text-slate-500">No runs yet.</p> : (
-          <table className="w-full text-[13px]">
+          <div className="overflow-x-auto"><table className="min-w-[560px] w-full text-[13px]">
             <thead><tr className="text-left text-[11px] uppercase tracking-wider text-slate-600"><th className="pb-3 font-medium">Run</th><th className="pb-3 font-medium">Status</th><th className="pb-3 text-right font-medium">Findings</th><th className="pb-3 text-right font-medium">Tokens</th><th className="pb-3 text-right font-medium">Duration</th><th className="pb-3 text-right font-medium">Started</th></tr></thead>
             <tbody>
               {runs.slice(0, 7).map((r) => (
@@ -29,7 +29,7 @@ export default function RecentActivity({ runs, loading }: { runs?: any[] | null;
                   <td className="py-3.5 text-right text-slate-500">{timeAgo(r.created_at)}</td>
                 </tr>))}
             </tbody>
-          </table>)}
+          </table></div>)}
       </CardContent>
     </Card>
   );
