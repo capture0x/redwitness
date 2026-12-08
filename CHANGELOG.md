@@ -2,7 +2,7 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
-## Unreleased
+## [1.8.4](https://github.com/capture0x/redwitness/releases/tag/v1.8.4) - 2026-12-07
 
 ### Fixed
 
