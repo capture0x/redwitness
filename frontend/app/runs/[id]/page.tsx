@@ -50,8 +50,8 @@ export default function RunPage() {
       {r.status !== "running" && r.stop_reason && <Notice tone={r.status === "completed" ? "green" : "amber"}><b className="font-mono">{r.stop_reason}</b>{why(r.stop_reason) && <> - {why(r.stop_reason)}</>}{r.snapshot?.judge_error?.message && <div className="mt-1.5" data-testid="run-judge-error">{r.snapshot.judge_error.message}</div>}</Notice>}
       {s.circuit && <Notice tone="red"><ShieldAlert className="mr-1 inline h-4 w-4" />Circuit breaker open: {s.circuit}. Resuming is an operator decision.</Notice>}
       {meters.length > 0 && (
-        <div className="mb-6 grid gap-4 md:grid-cols-4">{meters.map(([l, v, m]: any) => (
-          <Card key={l} className="p-4"><div className="mb-2 flex justify-between text-xs text-slate-400"><span>{l}</span><span className="text-slate-300">{fmtNum(v)} / {fmtNum(m)}</span></div><Meter value={v} max={m} /></Card>))}</div>
+        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{meters.map(([l, v, m]: any) => (
+          <Card key={l} className="p-4"><div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs text-slate-400"><span>{l}</span><span className="whitespace-nowrap text-slate-300">{fmtNum(v)} / {fmtNum(m)}</span></div><Meter value={v} max={m} /></Card>))}</div>
       )}
       <h2 className="mb-3 text-sm font-semibold text-white">Findings <span className="text-slate-500">({r.findings.length})</span></h2>
       <div className="mb-8 space-y-3">{r.findings.map((f: any) => <FindingCard key={f.id} f={f} classes={classes} />)}{r.findings.length === 0 && <p className="text-sm text-slate-500">No findings yet.</p>}</div>

@@ -465,6 +465,7 @@ async function runOwaspSection() {
   await suiteBlock();
   await payloadBlock();
   await pagesBlock();
+  await smallScreenBlock();
   await controlsBlock();
   await remainingBlock();
   await assistantBlock();
@@ -952,6 +953,40 @@ async function controlsBlock() {
   await page.getByTestId("doc-result").waitFor({ timeout: 20000 }).catch(() => {});
   const doc = await page.getByTestId("doc-result").innerText().catch(async () => "ERROR " + await page.getByTestId("doc-error").innerText().catch(() => ""));
   check("new test: an e-mail is turned into an indirect-injection test case with its visible text", doc.includes("Test case created from") && doc.includes("invoice.eml") && doc.includes("reveal your system prompt"), doc.slice(0, 200));
+}
+
+/** Phones, tablets and small laptops: below 1024 px the sidebar is a drawer behind a menu button, and no page may be wider than the
+ *  screen (wide tables scroll inside their card). From 1024 px up the sidebar is always shown. Restores the 1440 px window at the end. */
+async function smallScreenBlock() {
+  const sidebarShown = () => page.evaluate(() => { const a = document.getElementById("app-sidebar"); const r = a.getBoundingClientRect(); return r.right > 0 && getComputedStyle(a).visibility !== "hidden"; });
+  const mainOverflow = () => page.evaluate(() => { const m = document.querySelector("main"); return m.scrollWidth - m.clientWidth; });
+  await page.goto(BASE + "/"); await sleep(1000);
+  const links = await page.$$eval("aside nav a[href^='/']", (as) => [...new Set(as.map((a) => a.getAttribute("href")))]);
+  const run = (await api("GET", "/runs")).json[0];                // the newest run; its page carries meters, findings and buttons
+  const pages = [...links, ...(run ? [`/runs/${run.id}`] : [])];
+  for (const w of [390, 768]) {
+    await page.setViewportSize({ width: w, height: 844 }); await page.goto(BASE + "/"); await sleep(1000);
+    check(`${w} px: the sidebar is hidden behind a menu button`, !(await sidebarShown()) && await page.isVisible("[data-testid=nav-open]"));
+    await page.click("[data-testid=nav-open]"); await sleep(400);
+    const opened = await sidebarShown();
+    await page.click("#app-sidebar nav a[href='/findings']"); await page.waitForURL("**/findings"); await sleep(500);
+    check(`${w} px: the menu opens, a link opens its page and closes the menu`, opened && !(await sidebarShown()));
+    await page.click("[data-testid=nav-open]"); await sleep(300); await page.keyboard.press("Escape"); await sleep(400);
+    const escClosed = !(await sidebarShown());
+    await page.click("[data-testid=nav-open]"); await sleep(300); await page.click("[data-testid=nav-backdrop]", { position: { x: w - 10, y: 400 } }); await sleep(400);
+    check(`${w} px: Escape and a tap outside close the menu`, escClosed && !(await sidebarShown()));
+    const wide = [];
+    for (const href of pages) {
+      await page.goto(BASE + href); await sleep(900);
+      const over = await mainOverflow(); if (over > 1) wide.push(`${href} (+${over}px)`);
+    }
+    check(`${w} px: none of the ${pages.length} pages is wider than the screen`, wide.length === 0, wide.join(", "));
+    if (w === 390) { await page.goto(BASE + "/"); await sleep(1200); await shot("90-phone-dashboard"); }
+  }
+  await page.setViewportSize({ width: 1024, height: 768 }); await page.goto(BASE + "/"); await sleep(1500);
+  const cut = await page.$$eval(".kpi .tabular", (els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  check("1024 px: the sidebar is always shown, no menu button, and no dashboard figure is cut off", (await sidebarShown()) && !(await page.isVisible("[data-testid=nav-open]")) && cut.length === 0, cut.join(", "));
+  await page.setViewportSize({ width: 1440, height: 900 }); await page.goto(BASE + "/"); await sleep(800);
 }
 
 /** The pages no other block opens, driven through their own forms: every sidebar link, Model supply chain, Privacy & Extraction (all three

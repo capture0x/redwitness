@@ -24,7 +24,7 @@ export default function Audit() {
         <div className="w-72"><NativeSelect value={code} onChange={(e) => setCode(e.target.value)}><option value="">All codes</option>{codes.map((r: any) => <option key={r.code} value={r.code}>{r.code}</option>)}</NativeSelect></div>
       </div>
       <Card className="overflow-hidden">
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto"><table className="min-w-[640px] w-full text-sm">
           <thead><tr className="border-b border-white/[0.07] text-left text-[11px] uppercase tracking-wider text-slate-500"><th className="px-5 py-3">Time</th><th>Category</th><th>Code</th><th className="pr-5">Why it was refused</th></tr></thead>
           <tbody>
             {rows?.map((r: any) => (
@@ -36,7 +36,7 @@ export default function Audit() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         {rows && rows.length === 0 && <div className="flex flex-col items-center py-14 text-sm text-slate-500"><ScrollText className="mb-3 h-9 w-9 text-slate-700" />No records match these filters.</div>}
       </Card>
     </>

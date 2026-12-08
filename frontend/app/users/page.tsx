@@ -35,7 +35,7 @@ export default function UsersPage() {
       <div className="grid gap-5 lg:grid-cols-3">
         <Card className="lg:col-span-2 overflow-hidden"><CardHeader><div><CardTitle>Accounts</CardTitle><CardDescription>{users?.length ?? 0} users</CardDescription></div></CardHeader>
           <CardContent className="p-0 pt-3">
-            <table className="w-full text-sm"><thead><tr className="border-b border-white/[0.07] text-left text-[11px] uppercase tracking-wider text-slate-500"><th className="px-5 py-2">User</th><th>Role</th><th>Last sign-in</th><th className="pr-5 text-right">Actions</th></tr></thead>
+            <div className="overflow-x-auto"><table className="min-w-[600px] w-full text-sm"><thead><tr className="border-b border-white/[0.07] text-left text-[11px] uppercase tracking-wider text-slate-500"><th className="px-5 py-2">User</th><th>Role</th><th>Last sign-in</th><th className="pr-5 text-right">Actions</th></tr></thead>
               <tbody>{users?.map((u: any) => (
                 <tr key={u.username} className="border-b border-white/[0.05]">
                   <td className="px-5 py-3"><span className="font-medium text-white">{u.username}</span>{u.username === me?.username && <span className="ml-2 text-xs text-slate-500">(you)</span>}{!u.active && <Badge tone="red" className="ml-2">deactivated</Badge>}</td>
@@ -46,7 +46,7 @@ export default function UsersPage() {
                     <Button variant="ghost" size="sm" onClick={() => setReset({ username: u.username, password: "" })}><KeyRound className="h-3.5 w-3.5" />Password</Button>
                     <Button variant="outline" size="sm" onClick={() => act(() => api(`/users/${u.username}`, { method: "PATCH", body: JSON.stringify({ active: !u.active }) }), u.active ? `${u.username} deactivated.` : `${u.username} activated.`)}>
                       {u.active ? <><UserX className="h-3.5 w-3.5" />Deactivate</> : <><UserCheck className="h-3.5 w-3.5" />Activate</>}</Button></div></td>
-                </tr>))}</tbody></table>
+                </tr>))}</tbody></table></div>
           </CardContent></Card>
         <Card><CardHeader><div><CardTitle>New user</CardTitle><CardDescription>Password of at least 12 characters</CardDescription></div><UserPlus className="h-4 w-4 text-slate-500" /></CardHeader>
           <CardContent className="space-y-4">

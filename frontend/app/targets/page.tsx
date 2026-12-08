@@ -89,10 +89,10 @@ export default function Targets() {
       {!targets ? <Skeleton className="h-28" /> : targets.length === 0 && !form ? (
         <EmptyState testId="targets-empty" icon={Crosshair} title="No targets yet. Add the app you want to test" text="A target is the chatbot or LLM API you want to check: OpenAI, Anthropic, Ollama or your own endpoint. Saving it sends nothing. Add one, then start a scan." action={can("operator") ? "Add your first target" : undefined} onClick={openNew} secondary={can("operator") ? { label: "Or run a Quick scan", href: "/new" } : undefined} />
       ) : (
-        <div className="grid gap-3">{targets.map((t: any) => (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">{targets.map((t: any) => (
           <Card key={t.id} className="surface-hover"><CardContent className="flex flex-wrap items-center gap-4 p-5">
             <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet-500/25 to-blue-500/15 text-violet-200"><Crosshair className="h-5 w-5" /></div>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-48">
               <div className="flex flex-wrap items-center gap-2"><span className="font-medium text-white">{t.name}</span><Badge tone="violet">{PROVIDER_LABEL[t.provider] || t.provider}</Badge><Badge>{t.model}</Badge>{t.auth_type && t.auth_type !== "bearer" && <Badge tone="blue">{t.auth_type === "header" ? `header: ${t.auth_header}` : AUTH_LABEL[t.auth_type]}</Badge>}
                 {t.local && <Badge tone="amber">local</Badge>}
                 {t.has_key ? <Badge tone="green"><KeyRound className="h-3 w-3" />key in memory</Badge> : t.api_key_env ? <Badge tone="blue">key from ${t.api_key_env}</Badge> : <Badge tone="neutral">no key</Badge>}</div>

@@ -48,20 +48,20 @@ export default function Dashboard() {
       <GettingStarted />
       {sys?.warnings?.map((w: string) => <Notice key={w}>{w}</Notice>)}
 
-      <Stagger className="mb-8 grid grid-cols-2 gap-6 lg:grid-cols-4">
+      <Stagger className="mb-8 grid gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-4">
         {kpis.map(({ id, label, value, hint, icon: Icon, color, spark }) => (
           <Item key={id}>{loading ? <KpiSkeleton /> : (
-            <Card className="kpi group relative min-h-[200px] overflow-hidden p-8 pb-16" style={{ ["--kpi" as any]: color }}>
+            <Card className="kpi group relative min-h-[176px] overflow-hidden p-6 pb-16 sm:min-h-[200px] sm:p-8 sm:pb-16" style={{ ["--kpi" as any]: color }}>
               <div className="flex items-center justify-between text-[12.5px] font-medium text-slate-400"><span>{label}</span>
                 <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.05] ring-1 ring-inset ring-white/[0.08]"><Icon className="h-4 w-4" style={{ color }} /></span></div>
-              <div className="mt-4 text-[46px] font-bold leading-none tracking-tighter text-white tabular"><Count to={value} /></div>
+              <div className="mt-4 truncate text-[40px] font-bold leading-none tracking-tighter text-white tabular sm:text-[46px]"><Count to={value} /></div>
               <div className="mt-2.5 text-[12px] text-slate-500">{hint}</div>
               {spark.length > 0 && <div className="absolute inset-x-0 bottom-0 h-12 opacity-70"><Spark values={spark} color={color} id={id} height={48} /></div>}
             </Card>)}</Item>
         ))}
       </Stagger>
 
-      <div className="mb-8 grid gap-6 lg:grid-cols-3">
+      <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card><CardHeader><div><CardTitle>Risk score</CardTitle><CardDescription>Weighted verified findings</CardDescription></div><Target className="h-4 w-4 text-slate-600" /></CardHeader>
           <CardContent>{loading ? <ChartSkeleton h={170} /> : (<>
             <div className="flex items-end gap-3"><div className={cn("text-[52px] font-bold leading-none tracking-tighter tabular", riskColor)}>{st?.risk_score ?? 0}</div><div className="pb-1.5 text-[12px] text-slate-500">/ 100 · {st?.risk_label}</div></div>
@@ -72,7 +72,7 @@ export default function Dashboard() {
           <CardContent className="pt-3">{loading ? <ChartSkeleton h={258} /> : <PassRateTrend data={ts} height={258} />}</CardContent></Card>
       </div>
 
-      <div className="mb-8 grid gap-6 lg:grid-cols-3">
+      <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2"><LiveStream feed={live.data} loading={live.isPending} /></div>
         <SystemHealth latency={health.data?.latency} latencyHistory={health.history} agents={sys?.live_runs ?? live.data?.runs ?? 0} tokenRate={tokenRate} loading={health.isPending} warnings={sys?.warnings?.length ?? 0} />
       </div>
@@ -85,7 +85,7 @@ export default function Dashboard() {
             <CardContent className="flex items-center justify-between gap-4 text-sm text-slate-500"><span>No benchmark yet.</span>{can("operator") && <Link href="/new?compare=1"><Button variant="secondary" size="sm"><Plus className="h-3.5 w-3.5" />Start a benchmark</Button></Link>}</CardContent></Card>)}
       </div>
 
-      <div className="mb-8 grid gap-6 lg:grid-cols-3">
+      <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2"><RecentActivity runs={runs} loading={runsLoading} /></div>
         <Card><CardHeader><div><CardTitle>OWASP compliance</CardTitle><CardDescription>Top 10 for LLM Applications (2025)</CardDescription></div>
           <Link href="/owasp" className="inline-flex items-center gap-1 text-[12px] font-medium text-indigo-300 transition hover:text-indigo-200">Matrix<ArrowUpRight className="h-3 w-3" /></Link></CardHeader>

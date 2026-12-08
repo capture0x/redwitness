@@ -8,7 +8,8 @@ import AssistantPanel from "./AssistantPanel";
 import { TooltipProvider } from "./ui/misc";
 import { api } from "@/lib/api";
 import { MeContext, RANK, Role, routeRole, ROLE_LABEL } from "@/lib/me";
-import { ShieldOff } from "lucide-react";
+import { Menu, ShieldOff } from "lucide-react";
+import BrandMark from "./BrandMark";
 
 /** Session gate: redirects to /login when not signed in; the sidebar is not shown on the login page. */
 export default function Shell({ children }: { children: React.ReactNode }) {
@@ -16,6 +17,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [ok, setOk] = useState<boolean | null>(null);
   const [me, setMe] = useState<{ username: string; role: Role } | null>(null);
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => setNavOpen(false), [path]);            // opening a page closes the menu drawer
 
   useEffect(() => {
     let alive = true;
@@ -32,12 +35,19 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   return (
     <TooltipProvider><MeContext.Provider value={{ me, can }}>
       <AuroraBackground />
-      <div className="flex h-screen">
-        <Sidebar />
-        <main className="relative flex-1 overflow-y-auto">
+      <div className="flex h-screen flex-col lg:flex-row">
+        {/* Below 1024 px the sidebar is a drawer opened from this bar; from 1024 px up it is always shown and the bar is hidden */}
+        <header className="relative z-30 flex h-14 shrink-0 items-center gap-3 border-b border-white/[0.06] bg-sidebar/80 px-4 backdrop-blur-xl lg:hidden">
+          <button type="button" data-testid="nav-open" aria-label="Open the menu" aria-expanded={navOpen} aria-controls="app-sidebar" onClick={() => setNavOpen(true)}
+            className="-ml-1.5 rounded-lg p-2 text-slate-300 transition hover:bg-white/10 hover:text-white"><Menu className="h-5 w-5" /></button>
+          <BrandMark size={26} />
+          <span className="text-[15px] font-semibold tracking-tight text-white">RedWitness</span>
+        </header>
+        <Sidebar open={navOpen} onClose={() => setNavOpen(false)} />
+        <main className="relative min-w-0 flex-1 overflow-y-auto">
           <div className="grid-bg pointer-events-none absolute inset-x-0 top-0 h-80 opacity-50" />
           <AnimatePresence mode="wait">
-            <motion.div key={path} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.28 }} className="relative mx-auto max-w-[1360px] px-12 py-12">
+            <motion.div key={path} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.28 }} className="relative mx-auto max-w-[1360px] px-4 py-6 sm:px-6 md:px-8 md:py-8 lg:px-12 lg:py-12">
               {can(need) ? children : (
                 <div className="glass mx-auto mt-24 max-w-md rounded-2xl p-10 text-center">
                   <ShieldOff className="mx-auto mb-3 h-10 w-10 text-amber-300" />

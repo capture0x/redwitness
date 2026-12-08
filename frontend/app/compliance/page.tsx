@@ -22,7 +22,7 @@ function StatusPill({ s }: { s: OwaspStatus }) {
 function FwTable({ rows, idKey, title, sub }: { rows: any[]; idKey: string; title: (r: any) => string; sub?: (r: any) => string | undefined }) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-white/10">
-      <table className="w-full text-left text-sm">
+      <table className="w-full min-w-[640px] text-left text-sm">
         <thead className="bg-white/[0.04] text-[11px] uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">ID</th><th className="px-4 py-3">Area</th><th className="px-4 py-3 text-right">Evaluated</th><th className="px-4 py-3 text-right">Violations</th><th className="px-4 py-3 text-right">Verified</th><th className="px-4 py-3">Status</th></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r[idKey]} className="border-t border-white/[0.06]" data-testid={`fw-row-${r[idKey]}`}>
