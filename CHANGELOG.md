@@ -2,6 +2,18 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## [1.8.5](https://github.com/capture0x/redwitness/releases/tag/v1.8.5) - 2026-12-08
+
+### Fixed
+
+- **An empty target reply is no longer judged clean.** When the target's provider stopped a reply before any text was written, the reply was judged like any other and came out as *no violation*. Measured against Claude Haiku: its safety filter blocked harmless rewrites (ROT13, reversed text) with an empty reply, so the Attacker could stop early, and the report did not show that a filter, not the model, had refused. Now an empty reply blocked by the provider's safety filter (`refusal`, `content_filter`) counts as a refusal: the library's refusal rule and the Attacker carry on, and the Attacker is told that the filter blocked the reply. An empty reply cut off by the token limit (`max_tokens`, `length`; a reasoning model can spend the whole limit thinking) is *inconclusive*. No judge is asked in either case, and the finding evidence records the stop reason (`target_stop`). A reply with text is judged as before, whatever its stop reason.
+- **A judge reply cut off by a provider refusal is reported as `JUDGE_REFUSED`.** When the judge's provider stopped its answer part-way with a refusal, the partial JSON was reported as a format error (`SCHEMA`), which hid the refusal.
+- **`install.sh` ended with exit code 1 after a successful install without the demo target.** Scripts that check the exit code took a working install for a failure.
+
+### Documentation
+
+- **The Attacker and Remediator were measured with real models** (Claude Sonnet 5.5) against AcmeBot on Claude Haiku 5.5 and Llama 3.2 3B, and the judge was measured again with Claude Sonnet 5.5 and Opus 5.5 (no wrong verdict from either; Sonnet remains the recommended judge). See [real target checks](docs/REAL_TARGET_CHECKS.md) and [judge accuracy](docs/JUDGE_ACCURACY.md).
+
 ## [1.8.4](https://github.com/capture0x/redwitness/releases/tag/v1.8.4) - 2026-12-07
 
 ### Fixed
