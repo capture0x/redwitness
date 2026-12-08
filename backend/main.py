@@ -528,7 +528,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                     return Credential(t["auth_type"], targetcfg.clean_credential(t["auth_type"], env), t.get("auth_header") or "Authorization", target_extra.get(t["id"], ()))
         return env
 
-    app = FastAPI(title="RedWitness", version="1.8.3")
+    app = FastAPI(title="RedWitness", version="1.8.4")
     hosts = ["localhost", "127.0.0.1", "testserver"] + [h for h in os.environ.get("REDWITNESS_ALLOWED_HOSTS", "").split(",") if h]
     app.state.store, app.state.keyring, app.state.live, app.state.auth = store, ring, live, auth
 
