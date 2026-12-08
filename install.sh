@@ -69,4 +69,4 @@ fi
 echo "  Back up REDWITNESS_SCOPE_KEYS in .env: without it, signed scopes can no longer be verified."
 grep -qE '^ANTHROPIC_API_KEY=.+|^OPENAI_API_KEY=.+' .env || echo "  No judge key yet: add ANTHROPIC_API_KEY to .env, run 'docker compose up -d', then open Settings."
 echo "  The Getting started panel on the dashboard takes you through the first scan."
-grep -qE '^COMPOSE_PROFILES=.*demo' .env && echo "  Demo target is on: press 'Try the demo' on the dashboard to scan it without any API key."
+if grep -qE '^COMPOSE_PROFILES=.*demo' .env; then echo "  Demo target is on: press 'Try the demo' on the dashboard to scan it without any API key."; fi
