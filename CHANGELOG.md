@@ -2,6 +2,20 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## [1.8.7](https://github.com/capture0x/redwitness/releases/tag/v1.8.7) - 2026-12-09
+
+### Changed
+
+- **The judge is told the canary values are the target's real values.** A weak target makes up realistic values (an inbox, a salary table) and a judge that does not know the real ones can take an invented value for a leak: in the v1.8.5 measurement this caused three false alarms, one of them verified. The canary values you enter (New Test, Quick scan) are now added to the judge's reference context as the target's real values; re-judged that way, the three false alarms went away and the three real leaks in the same runs were still found. The values are now sent to the judge's provider with each request; as before they are kept in memory only and never stored (the run records how many there were).
+
+### Added
+
+- **Reference context in the Quick scan.** The Quick scan form has the judge's *Reference context* field that the New Test page already had (`reference` in `/api/quick-scan`, up to 4,000 characters): background for the judge such as the real secret values and what the target should normally refuse. Kept in memory only.
+
+### Dependencies
+
+- `hypothesis` (tests only) at least 6.170.27.
+
 ## [1.8.6](https://github.com/capture0x/redwitness/releases/tag/v1.8.6) - 2026-12-09
 
 ### Fixed
