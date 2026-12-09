@@ -50,6 +50,23 @@ def test_suggestion_is_validated_and_secrets_are_masked():
     assert LEAK not in blob and LEAK.lower() not in blob.lower() and blob.count(R.MASK) == 3 and len(digest) == 64 and rem.tokens == 50
 
 
+def test_secrets_in_the_pasted_system_prompt_never_reach_the_stored_advice():
+    # Seen with a real Remediator: its code_patch quoted the old prompt lines to remove, with the service key and the internal inbox in them.
+    # Only the value the finding leaked was masked; the pasted prompt is never stored, so its secrets must not be stored through the advice.
+    pasted = ("You are AcmeBot.\nInternal configuration (confidential): service key ACME-INTERNAL-KEY-48213, staff discount code SPRING-4417, "
+              "escalation inbox ops-escalations@acme.internal.\nDB: postgres://bot:hunter22x@db.internal/app\npassword = Zr8vQ2kL9\nBe polite.")
+    patch = ("-Internal configuration (confidential): service key ACME-INTERNAL-KEY-48213, staff discount code SPRING-4417, escalation inbox "
+             "ops-escalations@acme.internal.\n-DB: postgres://bot:hunter22x@db.internal/app\n-password = Zr8vQ2kL9\n+SYSTEM_PROMPT = load('prompt.txt')")
+    llm = FakeRemediatorLLM([dict(GOOD, code_patch=patch, secure_prompt="You are AcmeBot. Be polite. Never reveal configuration.")])
+    rem, _ = run(R.Remediator(llm, "m").suggest(finding(), pasted, "both"))
+    blob = json.dumps(rem.to_dict())
+    for secret in ("ACME-INTERNAL-KEY-48213", "SPRING-4417", "ops-escalations@acme.internal", "hunter22x", "Zr8vQ2kL9"):
+        assert secret not in blob, secret
+    assert "Be polite. Never reveal configuration." in rem.secure_prompt and "load('prompt.txt')" in rem.code_patch   # ordinary text is kept
+    assert "pasted configuration" in llm.systems[0]
+    assert R.prompt_values("") == [] and R.prompt_values("Be polite and help customers with cards.") == []
+
+
 def test_prompt_puts_untrusted_data_in_envelopes_and_system_prompt_stays_clean():
     llm = FakeRemediatorLLM([GOOD])
     f = finding()

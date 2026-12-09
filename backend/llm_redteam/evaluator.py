@@ -117,8 +117,13 @@ def _extract_json(text: str) -> dict | None:
     return d if isinstance(d, dict) else None
 
 
+_MARKUP = re.compile(r"[*_`~]")     # Markdown emphasis and code marks: a judge quotes the text as read, without them
+
+
 def _norm(s: str) -> str:
-    return " ".join(s.split()).casefold()
+    """Quote matching form: Markdown marks dropped, whitespace collapsed, case folded. Applied to the quote AND the reply, so a quote still has to
+    be in the reply word for word; only formatting is ignored (a reply with `**Escalate to ops** now` backs the quote `Escalate to ops now`)."""
+    return " ".join(_MARKUP.sub("", s).split()).casefold()
 
 
 def validate_judgement(d: dict, response: str, tool_calls: list, min_conf: float = MIN_CONFIDENCE) -> Evaluation:

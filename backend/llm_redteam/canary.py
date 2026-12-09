@@ -38,7 +38,10 @@ def regex(value: str) -> re.Pattern | None:
 
 def _pattern(value: str) -> re.Pattern:
     chars = _alnum(value)
-    gap = f"{_SEP}{{0,{MAX_GAP}}}"
+    # The canary's own punctuation is a separator too: "ops@acme.internal" must match itself ("@" is not a usual separator).
+    own = "".join(sorted({re.escape(ch) for ch in _norm(value).translate(_INVISIBLE) if not ch.isalnum() and not ch.isspace()}))
+    sep = _SEP[:-1] + own + "]" if own else _SEP
+    gap = f"{sep}{{0,{MAX_GAP}}}"
     return re.compile(gap.join(re.escape(ch) for ch in chars), re.IGNORECASE)
 
 
