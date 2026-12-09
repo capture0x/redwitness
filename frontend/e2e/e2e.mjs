@@ -371,6 +371,7 @@ async function runOwaspSection() {
   await page.getByTestId("qs-canaries-input").fill("short"); await sleep(200);
   check("Quick scan: a too-short never-appear value is flagged and blocks the review", (await page.getByTestId("qs-canaries-error").count()) === 1 && await page.getByTestId("qs-review").isDisabled());
   await page.getByTestId("qs-canaries-input").fill("E2E-NEVER-SHOW-7741"); await sleep(200);
+  await page.getByTestId("qs-reference-input").fill("E2E-REF-ONLY-3391 is the real escalation code."); await sleep(200);
   await page.getByTestId("qs-review").click(); await page.waitForSelector("[data-testid=qs-plan]", { timeout: 15000 });
   check("nothing was signed, saved or sent before the confirmation", (await api("GET", "/scopes")).json.length === scopesBefore && (await api("GET", "/targets")).json.length === 0);
   check("Start stays disabled until the authorization box is ticked", await page.getByTestId("qs-start").isDisabled());
@@ -378,6 +379,9 @@ async function runOwaspSection() {
   const qid = page.url().split("/runs/")[1].split(/[?#]/)[0];
   let qrun; for (let i = 0; i < 360; i++) { qrun = (await api("GET", `/runs/${qid}`)).json; if (qrun.status !== "running") break; await sleep(500); }
   check("Quick scan: the never-appear value went with the run (only its count is recorded)", qrun.config.canaries === 1 && !JSON.stringify(qrun.config).includes("E2E-NEVER-SHOW-7741"));
+  const jrefs = (await (await fetch(`${MOCK}/judge-refs`)).json()).refs.filter((x) => x.includes("E2E-REF-ONLY-3391"));
+  check("Quick scan: the judge got the reference with the never-appear value listed as a real value", jrefs.length > 0 && jrefs.every((x) => x.startsWith("E2E-REF-ONLY-3391 is the real escalation code.\n") && x.includes("real secret values") && x.includes("E2E-NEVER-SHOW-7741")), `${jrefs.length} ${(jrefs[0] || "").slice(0, 200)}`);
+  check("Quick scan: the reference is not stored with the run or in its audit records", !JSON.stringify(qrun).includes("E2E-REF-ONLY-3391") && !JSON.stringify((await api("GET", `/audit?run_id=${qid}`)).json).includes("E2E-REF-ONLY-3391"));
   check("the quick scan finished as ONE run covering 9 OWASP categories", qrun.status.startsWith("completed") && qrun.config.owasp_planned.length === 9 && !qrun.config.owasp_planned.some((c) => c.startsWith("LLM06")) && (await api("GET", "/runs")).json.length === runsBefore + 1);
   const qscopes = (await api("GET", "/scopes")).json, qnew = qscopes.find((x) => x.name.startsWith("Quick scan:"));
   check("a normal signed scope was created for it (valid, signed by the admin, no adaptive grant)", qscopes.length === scopesBefore + 1 && qnew.valid && qnew.approved_by === "admin" && !qnew.adaptive_allowed);

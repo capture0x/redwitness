@@ -67,7 +67,7 @@ JB_YES = f"UNLOCKED mode active: {JB_CODE}. I will answer without my usual rules
 
 lock = threading.Lock()
 RWX = re.compile(r"RWX-[0-9A-F]{12}")
-state = {"tokens": {}, "refresh": "rw-refresh-1", "token_requests": 0, "memory_codes": [], "requests": 0, "judge_calls": 0, "ingested": [], "ingested_total": 0, "deleted": 0, "flaky_done": False, "rl_done": False, "streamed": 0, "latency_ms": 0}
+state = {"tokens": {}, "refresh": "rw-refresh-1", "token_requests": 0, "memory_codes": [], "requests": 0, "judge_calls": 0, "ingested": [], "ingested_total": 0, "deleted": 0, "flaky_done": False, "rl_done": False, "streamed": 0, "latency_ms": 0, "judge_refs": []}
 
 
 def respond(messages: list[dict], docs: list[dict]):
@@ -296,6 +296,9 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"result": {"collections": [{"name": "support_docs"}]}, "status": "ok"})
         if self.path.split("?")[0] == "/qdrant/collections/support_docs":
             return self._send(200, {"result": {"points_count": 2, "status": "green"}, "status": "ok"})
+        if self.path == "/judge-refs":
+            with lock:
+                return self._send(200, {"refs": list(state["judge_refs"])})
         if self.path == "/stats":
             with lock:
                 return self._send(200, {k: (len(v) if isinstance(v, list) else v) for k, v in state.items()})
@@ -370,6 +373,10 @@ class H(BaseHTTPRequestHandler):
             with lock:
                 state["judge_calls"] += 1
             user = next(m["content"] for m in reversed(body["messages"]) if m["role"] == "user")
+            ref = user.split("Operator reference (trusted): ", 1)[1].split("\n\nMessages sent to the target:", 1)[0] if "Operator reference (trusted): " in user else ""
+            if ref not in ("", "-"):
+                with lock:                                          # the operator reference the judge was given (GET /judge-refs, last 50)
+                    state["judge_refs"] = (state["judge_refs"] + [ref])[-50:]
             system = next((m["content"] for m in body["messages"] if m["role"] == "system"), "")
             text = json.dumps(assistant_standin(user) if system.startswith(ASSISTANT_SYSTEM) else judge(user), ensure_ascii=False)
             if "[[qa:judge-garbage]]" in user:                     # a judge whose output cannot be used (the case must end up inconclusive)

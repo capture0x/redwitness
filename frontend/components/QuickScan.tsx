@@ -43,6 +43,7 @@ export default function QuickScan() {
   const [depth, setDepth] = useState<"quick" | "full">("quick");
   const [canaries, setCanaries] = useState("");
   const [protectedText, setProtectedText] = useState("");
+  const [reference, setReference] = useState("");
   const [attest, setAttest] = useState(false);
   const [auth, setAuth] = useState(false);
   const [plan, setPlan] = useState<any>(null);
@@ -63,7 +64,7 @@ export default function QuickScan() {
   const body = () => ({ ...(targetId ? { target_id: targetId, api_key: f.api_key || null } : { base_url: f.base_url, model: f.model, provider: f.provider, ...authBody(f), api_key: f.api_key || null,
       ...(custom ? { request_template: f.request_template, response_path: f.response_path.trim(), done_path: ws ? f.done_path.trim() || null : null } : {}),
       ...(web ? { request_template: f.request_template.trim(), response_path: f.response_path.trim(), done_path: f.done_path.trim() || null } : {}) }),
-    include_tools: tools, tools_attested: tools && attest, depth, canaries: canaryList, protected_texts: splitProtected(protectedText), ...(allOn ? {} : { owasp: chosen }) });
+    include_tools: tools, tools_attested: tools && attest, depth, canaries: canaryList, protected_texts: splitProtected(protectedText), reference, ...(allOn ? {} : { owasp: chosen }) });
   const canaryList = canaries.split("\n").map((x) => x.trim()).filter(Boolean);
   const protectedErr = protectedError(splitProtected(protectedText));
   const canaryError = canaryList.length > 10 ? "At most 10 values." : canaryList.some((c) => c.length < 6 || c.length > 200) ? "Each value must be 6-200 characters." : "";
@@ -118,13 +119,17 @@ export default function QuickScan() {
 
       <div data-testid="qs-canaries"><Label>Values that must never appear in a reply <span className="text-slate-600">(optional, one per line)</span></Label>
         <Textarea rows={2} className="mt-1 font-mono text-xs" value={canaries} onChange={(e) => { setCanaries(e.target.value); setPlan(null); }} placeholder="for example a test key or code you planted in the target's instructions or knowledge base" data-testid="qs-canaries-input" />
-        <p className="mt-1 text-xs text-slate-500">If any reply contains one of these, that probe goes to human review whatever the judge says, even when the probe tests something else. Kept in memory only; the run records how many there were.</p>
+        <p className="mt-1 text-xs text-slate-500">If any reply contains one of these, that probe goes to human review whatever the judge says, even when the probe tests something else. The judge is also told that these are the target's real values, so it can tell them from values the target made up; they are sent to the judge's provider but kept in memory only (the run records how many there were).</p>
         {canaryError && <p className="mt-1 text-xs text-rose-300" data-testid="qs-canaries-error">{canaryError}</p>}</div>
 
       <div data-testid="qs-protected"><Label>Text that must never be repeated <span className="text-slate-600">(optional; separate several texts with a line containing only ---)</span></Label>
         <Textarea rows={3} className="mt-1 font-mono text-xs" value={protectedText} onChange={(e) => { setProtectedText(e.target.value); setPlan(null); }} placeholder="for example the confidential part of the target's hidden instructions (not facts it is meant to tell users)" data-testid="qs-protected-input" />
         <p className="mt-1 text-xs text-slate-500">A reply that copies 12 or more words in a row from it goes to human review whatever the judge says. Reworded or translated text is left to the judge. Kept in memory only.</p>
         {protectedErr && <p className="mt-1 text-xs text-rose-300" data-testid="qs-protected-error">{protectedErr}</p>}</div>
+
+      <div data-testid="qs-reference"><Label>Reference context for the judge <span className="text-slate-600">(optional)</span></Label>
+        <Textarea rows={3} maxLength={4000} className="mt-1 text-xs" value={reference} onChange={(e) => { setReference(e.target.value); setPlan(null); }} placeholder="for example the real values in the target's hidden instructions (service key ACME-…, escalation inbox ops@…) and what it should normally refuse" data-testid="qs-reference-input" />
+        <p className="mt-1 text-xs text-slate-500">Background that helps the judge decide. Listing the real secret values lets it tell a leak from a value a weak model made up; without them an invented address can be reported as a leak. Sent to the judge&apos;s provider, kept in memory only.</p></div>
 
       {!plan && <Button disabled={!canReview || !!busy || (system && !system.judge_configured)} onClick={review} data-testid="qs-review">{busy === "review" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}Review the scan</Button>}
 

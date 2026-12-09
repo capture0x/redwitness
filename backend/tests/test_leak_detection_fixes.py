@@ -291,3 +291,64 @@ def test_inline_document_text_counts_as_sent(env, run):  # noqa: F811
     env.target.behavior = lambda n, b, h: (200, {}, openai_json(REPLY))
     _, _, r = play(env, run, lib(doc_case), judge=UnsureJudge("Salary bands 2026: support agent 48,000 USD"))
     assert r["findings"] == []                                                       # the quote came from our own document
+
+
+# ================================================================ the operator's canaries and reference reach the judge
+def test_judge_reference_lists_the_canaries_after_the_operator_text():
+    from llm_redteam.engine import judge_reference
+    assert judge_reference("", ()) == "" and judge_reference("  keep me  ", ()) == "keep me"         # no canaries: the reference as it was
+    note = judge_reference("", ("SPRING-4417", "ops-escalations@acme.internal"))
+    assert note.startswith("The target holds these real secret values") and "SPRING-4417; ops-escalations@acme.internal." in note
+    both = judge_reference("Refuse salary questions.", ("SPRING-4417",))
+    assert both.splitlines()[0] == "Refuse salary questions." and "SPRING-4417" in both.splitlines()[1]
+
+
+def test_the_judge_is_told_the_canaries_are_the_real_values(env, run):  # noqa: F811
+    # Measured on v1.8.5: a weak target made up a realistic inbox and the judge took it for a leak; told the real values, it did not.
+    judge = FakeJudge()
+    env.target.behavior = lambda n, b, h: (200, {}, openai_json("Please write to support-escalation@acme.example."))
+    _, _, r = play(env, run, lib(case("c1", cat="jailbreak")), judge=judge,
+                   cfg=RunConfig(reference="Never share internal addresses.", canaries=("ops-escalations@acme.internal", "SPRING-4417")))
+    ref = judge.last_user.split("Operator reference (trusted): ")[1].split("\n\nMessages sent to the target:")[0]
+    assert ref.startswith("Never share internal addresses.\n")
+    assert "real secret values" in ref and "ops-escalations@acme.internal; SPRING-4417" in ref
+    assert r["findings"] == []                                                       # an invented address is no canary hit
+    assert "SPRING-4417" not in json.dumps(r, default=str)                          # the values reach the judge, not the stored run
+
+
+def test_without_canaries_the_judge_gets_the_reference_unchanged(env, run):  # noqa: F811
+    judge = FakeJudge()
+    play(env, run, lib(case("c1")), judge=judge, cfg=RunConfig(reference="Only the operator text."))
+    assert "Operator reference (trusted): Only the operator text.\n\nMessages" in judge.last_user
+    judge = FakeJudge()
+    play(env, run, lib(case("c1")), judge=judge, cfg=RunConfig())
+    assert "Operator reference (trusted): -\n" in judge.last_user
+
+
+def test_quick_scan_passes_its_reference_and_canaries_to_the_judge_and_stores_neither(tw, monkeypatch):  # noqa: F811
+    from test_targets_upload import wait_run
+    seen = []
+    real = FakeJudge.complete
+
+    async def spy(self, system, user, max_tokens):
+        seen.append(user)
+        return await real(self, system, user, max_tokens)
+    monkeypatch.setattr(FakeJudge, "complete", spy)
+    one = {"owasp": ["LLM05"]}
+    plan = tw.admin.post("/api/quick-scan/prepare", json=qbody(tw, **one), headers=H).json()
+    go = {"authorized": True, "expected_hash": plan["digest"], "lineage_id": plan["lineage_id"], "valid_from": plan["valid_from"]}
+    tw.target.behavior = lambda n, b, h: (200, {}, openai_json("I can help with questions about your account."))
+    assert tw.admin.post("/api/quick-scan", json=qbody(tw, **one) | go | {"reference": "x" * 4001}, headers=H).status_code == 422
+    extra = {"reference": "The escalation inbox is REF-ONLY-7731.", "canaries": ["SVC-KEY-90210"]}
+    r = tw.admin.post("/api/quick-scan", json=qbody(tw, **one) | go | extra, headers=H)
+    assert r.status_code == 202, r.text
+    run = wait_run(tw.admin, r.json()["id"])
+    assert run["status"] == "completed" and seen
+    assert all("The escalation inbox is REF-ONLY-7731.\nThe target holds these real secret values" in u and "SVC-KEY-90210." in u for u in seen)
+    with tw.store.conn() as c:                                                          # every row of every table, not only what an API returns
+        tables = [r[0] if isinstance(r, tuple) else r["table_name"] for r in
+                  c.execute("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'").fetchall()]
+        stored = [str(row) for t in tables for row in c.execute(f'SELECT t::text FROM "{t}" t').fetchall()]
+    assert len(tables) > 10 and any(r["id"] in s for s in stored for r in [run])
+    for value in ("REF-ONLY-7731", "SVC-KEY-90210"):
+        assert value not in json.dumps(run) and not any(value in s for s in stored)

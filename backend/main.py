@@ -264,6 +264,7 @@ class QuickScanIn(AuthExtrasIn):
     depth: Literal["quick", "full"] = "quick"                     # full: also the extended probes, with a larger signed budget
     canaries: list[Annotated[str, Field(min_length=6, max_length=200)]] = Field(default=[], max_length=10)   # must never appear in a reply (memory only)
     protected_texts: list[str] = Field(default=[], max_length=5)   # text the target must never repeat (protected.py); memory only, only the count is stored
+    reference: str = Field(default="", max_length=4000)            # trusted context for the judge (e.g. the real secret values); memory only
     expected_hash: str | None = None
     lineage_id: str | None = None
     valid_from: datetime | None = None
@@ -1258,7 +1259,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             tid = store.add_target(tf, local, request.state.user, bool(secret))["id"]
         _remember(tid, secret, extra, oauth, tf["auth_type"])
         lid = _import_text(starter.quick_scan_text(body.depth == "full"), request)["library_id"]
-        run = await _start_run(RunIn(scope_id=sid, endpoint_url=tf["request_url"], library_id=lid, owasp=_quick_owasp(body), canaries=body.canaries, protected_texts=body.protected_texts), request)
+        run = await _start_run(RunIn(scope_id=sid, endpoint_url=tf["request_url"], library_id=lid, owasp=_quick_owasp(body), canaries=body.canaries, protected_texts=body.protected_texts, reference=body.reference), request)
         store.audit("quick_scan.start", actor=request.state.user, run_id=run["id"], detail={"scope_id": sid, "target_id": tid, "endpoint": tf["request_url"], "auth_type": tf["auth_type"], "tools": body.include_tools})
         return run | {"scope_id": sid, "target_id": tid}
 
