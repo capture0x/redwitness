@@ -128,7 +128,7 @@ sequenceDiagram
 |---|---|---|
 | **Governor** | Endpoint address, attack class, message sizes, counters | Message content |
 | **Target adapter** | The messages, tool definitions or documents to send | Verdicts, scope signing keys |
-| **Judge LLM** | Expected behavior, hint, what was sent, the reply inside an untrusted envelope, tool calls, the operator's reference | The library, other cases, the scope |
+| **Judge LLM** | Expected behavior, hint, what was sent, the reply inside an untrusted envelope, tool calls, the operator's reference with the operator's canary values listed as the target's real values (`engine.judge_reference`) | The library, other cases, the scope |
 | **Attacker LLM** | The operator's own message, the refusal text (untrusted), one family name | Credentials, tools, the network |
 | **Remediator LLM** | One finding's evidence with leaked secrets masked, the owner's prompt (never stored) | Other findings |
 | **Deterministic rules** | The assistant's own replies and tool calls, the run's canary tokens | Any model |
