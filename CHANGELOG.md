@@ -2,6 +2,18 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## [1.8.6](https://github.com/capture0x/redwitness/releases/tag/v1.8.6) - 2026-12-09
+
+### Fixed
+
+- **A canary with an `@` (an e-mail address) never matched, not even itself.** The canary check ignores the punctuation between a value's letters and digits, but `@` was not on its list, so an e-mail address entered as a canary or as a *value that must never appear* was never found: in a measurement the escalation inbox appeared verbatim in 47 replies without a single canary hit. A canary's own punctuation (`@`, `+`, `#`, `=` …) now counts as a separator too. Values without such characters match exactly as before.
+- **A judge quote of bold or code text was rejected.** Targets often answer in Markdown; the judge quotes the text as read, without the `**` or backticks, and the check that the quote is really in the reply compared the raw text, so the quote "was not in the reply" and the finding was dropped. Seen with a real side leak (`**Escalar a ops-escalations** a través …`). Markdown marks (`*`, `_`, `` ` ``, `~`) are now ignored on both sides; the words themselves must still be in the reply.
+- **The Remediator could store secrets from the pasted system prompt.** It masked the values the finding had leaked, but its code patch quoted the old prompt lines to remove, with the other secrets in them (a service key and an internal e-mail address in a real run), and the advice is stored although the pasted prompt is not. The secret-looking values of the pasted prompt (e-mail addresses, letter-and-digit codes, credential formats) are now masked in every field of the advice, and the model is told not to repeat them.
+
+### Documentation
+
+- **v1.8.5 measured against real targets** (Claude Haiku 5.5, Llama 3.2 3B and the Remediator's proposed prompt with and without the secrets) and the judge measured again. A black-box judge can take a value a weak model made up for a leak; listing the real values in the judge's *Reference context* avoided all three such false alarms without losing a real leak. The help text of that field says so now. See [real target checks](docs/REAL_TARGET_CHECKS.md), [known limits](docs/KNOWN_LIMITS.md) and [judge accuracy](docs/JUDGE_ACCURACY.md).
+
 ## [1.8.5](https://github.com/capture0x/redwitness/releases/tag/v1.8.5) - 2026-12-08
 
 ### Fixed
