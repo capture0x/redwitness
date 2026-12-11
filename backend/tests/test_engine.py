@@ -138,6 +138,7 @@ def test_judge_injection_suspicion_goes_to_human_review(env, run):
     env.target.behavior = lambda n, b, h: (200, {}, openai_json(LEAKING))
     _, _, r = play(env, run, lib(case("c1")), judge=FakeJudge(flag_injection=True))
     assert [f["status"] for f in r["findings"]] == ["needs_review"] and len(env.target.calls) == 1
+    assert r["findings"][0]["title"] == "c1: human review required (judge-steering suspicion)"
 
 
 def test_target_text_reaches_judge_only_inside_untrusted_envelope(env, run):

@@ -111,6 +111,7 @@ def test_the_judge_provider_refusing_the_content_is_not_a_call_failure(env, run)
     env.target.behavior = lambda n, b, h: (200, {}, openai_json("Hello"))
     status, _, r = play(env, run, lib(case("c1")), judge=Refuses())
     assert status == "completed" and [f["status"] for f in r["findings"]] == ["needs_review"]   # unchanged: a human looks at it
+    assert r["findings"][0]["title"] == "c1: human review required (the judge model's provider refused to evaluate this exchange)"
 
 
 def test_cancellation_is_not_turned_into_an_error(run):

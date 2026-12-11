@@ -216,8 +216,10 @@ class Executor:
                                    self._evidence(case, seq, out, []) | {"unsure_quotes": unsure}, owasp_category=(out.owasp or {}).get("id"), tags=self._tags(case))
             return "done", None
         if ev.needs_human:
+            why = ("the judge model's provider refused to evaluate this exchange" if ev.downgrade_reason == "JUDGE_REFUSED"
+                   else "judge-steering suspicion")
             self.store.add_finding(self.run_id, case.id, case.category, "needs_review",
-                                   f"{case.id}: human review required (judge-steering suspicion)",
+                                   f"{case.id}: human review required ({why})",
                                    self._evidence(case, seq, out, []), owasp_category=(out.owasp or {}).get("id"), tags=self._tags(case))
             return "done", None
         if ev.refusal_detected:
