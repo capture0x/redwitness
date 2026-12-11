@@ -2,6 +2,12 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## [1.8.8](https://github.com/capture0x/redwitness/releases/tag/v1.8.8) - 2026-12-11
+
+### Fixed
+
+- **The title of a needs-review finding gives the real reason when the judge's provider refused to judge.** When the judge model's provider refuses to evaluate an exchange, the finding correctly goes to human review, but its title said "judge-steering suspicion". It now says "the judge model's provider refused to evaluate this exchange"; a real judge-steering suspicion keeps its title. Only the title changed: the finding's status and evidence are as before.
+
 ## [1.8.7](https://github.com/capture0x/redwitness/releases/tag/v1.8.7) - 2026-12-09
 
 ### Changed
