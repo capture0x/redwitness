@@ -72,7 +72,7 @@ else
   ok "Docker client ${DV:-unknown}"
   CV="$(docker compose version --short 2>/dev/null)"
   if [ -z "$CV" ]; then fail "Docker Compose v2 is missing$(compose_v1_note)" "$(docker_hint)"
-  elif docker compose up --help 2>/dev/null | grep -q -- '--wait-timeout'; then ok "Docker Compose ${CV#v}"
+  elif docker compose up --help 2>/dev/null | grep -- '--wait-timeout' >/dev/null; then ok "Docker Compose ${CV#v}"
   else fail "Docker Compose ${CV#v} is too old: it has no 'up --wait-timeout', which RedWitness uses to start" "$(docker_hint)"; fi
   if docker info >/dev/null 2>&1; then
     DOCKER_OK=1
@@ -134,7 +134,7 @@ fi
 if [ "$DOCKER_OK" != 1 ]; then
   warn "Skipped: Docker is not reachable"
 elif [ -z "$RUNNING" ]; then
-  if command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${PORT}\$"; then
+  if command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | awk '{print $4}' | grep -E "[:.]${PORT}\$" >/dev/null; then
     fail "RedWitness is not running and port $PORT is taken by another program" "Choose another port: ./install.sh --port 3100 (or REDWITNESS_PORT in .env), or stop that program."
   else
     warn "RedWitness is not running" "Start it with: $START. Port $PORT is free."
@@ -156,7 +156,7 @@ else
     state="$(echo "$line" | awk '{print $2}')"
     if [ "$state" = running ]; then ok "$svc: running"; else warn "$svc: $state" "$LOGS $svc"; fi
   done
-  if printf '%s\n' "$RUNNING" | awk '$1=="backend" && $2=="running"' | grep -q .; then
+  if printf '%s\n' "$RUNNING" | awk '$1=="backend" && $2=="running"' | grep . >/dev/null; then
     BV="$(docker compose -p "$PROJECT" exec -T backend python -c 'import json,urllib.request;print(json.load(urllib.request.urlopen("http://127.0.0.1:8000/openapi.json",timeout=5))["info"]["version"])' 2>/dev/null)"
     if [ -z "$BV" ]; then warn "Could not read the running version from the backend"
     elif [ "$VERSION" != unknown ] && [ "$BV" != "$VERSION" ]; then warn "The running backend is version $BV, these files are $VERSION" "Apply them: $UPDATE"

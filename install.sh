@@ -40,8 +40,8 @@ if [ "$START" = 0 ]; then
   exit 0
 fi
 
-if command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${PORT}\$"; then
-  if ! docker compose ps --status running 2>/dev/null | grep -q frontend; then
+if command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | awk '{print $4}' | grep -E "[:.]${PORT}\$" >/dev/null; then
+  if ! docker compose ps --status running 2>/dev/null | grep frontend >/dev/null; then
     die "Port ${PORT} is already in use. Choose another with ./install.sh --port 3100 (or set REDWITNESS_PORT in .env)."
   fi
 fi

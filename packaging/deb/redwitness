@@ -91,7 +91,7 @@ sync_workspace() {
 
 compose() { (cd "$HOME_DIR" && docker compose -p "$PROJECT" "$@"); }
 port() { local p; p="$(grep -E '^REDWITNESS_PORT=' "$HOME_DIR/.env" 2>/dev/null | tail -n1 | cut -d= -f2-)"; echo "${p:-3000}"; }
-running() { compose ps --status running --services 2>/dev/null | grep -qx frontend; }
+running() { compose ps --status running --services 2>/dev/null | grep -x frontend >/dev/null; }
 
 # Keep an optional service's choice in .env (COMPOSE_PROFILES), so a restart keeps it on or off like the setup wizard does
 #   profile_set add|remove <profile>

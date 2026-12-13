@@ -19,7 +19,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the .deb
         run: |
-          for i in 1 2 3; do sudo apt-get update -q && sudo apt-get install -yq python3-pil desktop-file-utils && break; [ "$i" = 3 ] && exit 1; echo "apt failed (attempt $i), retrying in 20 s"; sleep 20; done
+          # a broken third-party apt source on the runner (packages.microsoft.com answered 403 on 2026-12-13) must not stop the job: only the install has to succeed
+          for i in 1 2 3; do sudo apt-get update -q || true; sudo apt-get install -yq python3-pil desktop-file-utils && break; [ "$i" = 3 ] && exit 1; echo "apt failed (attempt $i), retrying in 20 s"; sleep 20; done
           desktop-file-validate packaging/deb/redwitness.desktop
           bash -n packaging/deb/redwitness
           packaging/deb/build-deb.sh "${GITHUB_REF_NAME}"
