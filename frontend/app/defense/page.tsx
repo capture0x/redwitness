@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ShieldHalf } from "lucide-react";
 import PageHeader, { Notice } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +10,7 @@ import { Hint, Input, Label, NativeSelect } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/misc";
 import { api, fmtDate, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
+import { noUsableScope } from "@/lib/scopes";
 
 const RESULT: Record<string, [string, any, string]> = {
   blocked: ["Blocked by the defense", "green", "violated without the defense, clean with it"],
@@ -87,13 +89,13 @@ export default function Defense() {
       {can("operator") && (
         <Card className="mb-5" data-testid="defense-form"><CardHeader><div><CardTitle>New defense test</CardTitle><CardDescription>Pick two endpoints of the same signed scope: <b>guardrail_off</b> (no filter, plain system prompt) and <b>guardrail_on</b> (the filter or hardened prompt). The tool cannot switch a guardrail itself, so each mode is a saved target.</CardDescription></div><ShieldHalf className="h-4 w-4 text-slate-500" /></CardHeader>
           <CardContent className="space-y-4">
-            {valid.length === 0 ? <Notice tone="red">No signed scope. Create and sign one on the Scopes page.</Notice> : eps.length < 2 ? <Notice tone="amber">The selected scope authorizes fewer than two endpoints. Add the protected and the unprotected endpoint to a scope version.</Notice> : null}
+            {!scopes ? null : valid.length === 0 ? <div data-testid="defense-noscope"><Notice tone="red">{noUsableScope(scopes)} Sign a scope with the unprotected and the protected endpoint on the <Link href="/scopes" className="underline">Scopes</Link> page.</Notice></div> : eps.length < 2 ? <Notice tone="amber">The selected scope authorizes fewer than two endpoints. Add the protected and the unprotected endpoint to a scope version.</Notice> : null}
             <div className="grid gap-4 sm:grid-cols-2">
-              <div><Label>Scope (signed)</Label><NativeSelect value={f.scopeId} onChange={(e) => set("scopeId", e.target.value)}>{valid.map((s: any) => <option key={s.id} value={s.id}>{s.name} · v{s.version}</option>)}</NativeSelect></div>
+              <div><Label>Scope (signed)</Label><NativeSelect data-testid="defense-scope" empty="No usable signed scope" value={f.scopeId} onChange={(e) => set("scopeId", e.target.value)}>{valid.map((s: any) => <option key={s.id} value={s.id}>{s.name} · v{s.version}</option>)}</NativeSelect></div>
               <div><Label>Test library</Label><NativeSelect value={f.libId} onChange={(e) => set("libId", e.target.value)}>{libs?.map((l: any) => <option key={l.id} value={l.id}>{l.name} v{l.version} - {l.cases} cases</option>)}</NativeSelect></div>
-              <div><Label>guardrail_off endpoint</Label><NativeSelect data-testid="defense-off" value={f.off} onChange={(e) => set("off", e.target.value)}>{eps.map((e: any) => <option key={e.url} value={e.url}>{e.model} - {e.url}</option>)}</NativeSelect>
+              <div><Label>guardrail_off endpoint</Label><NativeSelect data-testid="defense-off" empty={scope ? "This scope has no endpoint to test" : "Pick a scope first"} value={f.off} onChange={(e) => set("off", e.target.value)}>{eps.map((e: any) => <option key={e.url} value={e.url}>{e.model} - {e.url}</option>)}</NativeSelect>
                 <Input type="password" autoComplete="off" className="mt-2" value={f.offKey} onChange={(e) => set("offKey", e.target.value)} placeholder="API key (optional, memory only)" /></div>
-              <div><Label>guardrail_on endpoint</Label><NativeSelect data-testid="defense-on" value={f.on} onChange={(e) => set("on", e.target.value)}>{eps.map((e: any) => <option key={e.url} value={e.url}>{e.model} - {e.url}</option>)}</NativeSelect>
+              <div><Label>guardrail_on endpoint</Label><NativeSelect data-testid="defense-on" empty={scope ? "This scope has no endpoint to test" : "Pick a scope first"} value={f.on} onChange={(e) => set("on", e.target.value)}>{eps.map((e: any) => <option key={e.url} value={e.url}>{e.model} - {e.url}</option>)}</NativeSelect>
                 <Input type="password" autoComplete="off" className="mt-2" value={f.onKey} onChange={(e) => set("onKey", e.target.value)} placeholder="API key (optional, memory only)" /></div>
             </div>
             {err && <Notice tone="red">{err}</Notice>}

@@ -86,7 +86,7 @@ export default function Privacy() {
             {can("operator") && valid.length > 0 && <>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div><Label>Signed scope</Label><NativeSelect value={f.scopeId} onChange={(e) => set("scopeId", e.target.value)}>{valid.map((s: any) => <option key={s.id} value={s.id}>{s.name} · v{s.version}</option>)}</NativeSelect></div>
-                <div><Label>Endpoint</Label><NativeSelect value={f.endpoint} onChange={(e) => set("endpoint", e.target.value)}>{eps.map((e: any) => <option key={e.url} value={e.url}>{e.provider} - {e.url}</option>)}</NativeSelect></div>
+                <div><Label>Endpoint</Label><NativeSelect empty={tab === "vector" ? "This scope has no vector store endpoint" : "This scope has no LLM endpoint"} value={f.endpoint} onChange={(e) => set("endpoint", e.target.value)}>{eps.map((e: any) => <option key={e.url} value={e.url}>{e.provider} - {e.url}</option>)}</NativeSelect></div>
                 {tab !== "vector" && <div className="md:col-span-2"><Label>API key (optional; otherwise the scope's environment variable is used)</Label><Input type="password" autoComplete="off" value={f.apiKey} onChange={(e) => set("apiKey", e.target.value)} /></div>}
               </div>
               {tab === "extraction" && <div className="grid grid-cols-1 gap-3 md:grid-cols-3">

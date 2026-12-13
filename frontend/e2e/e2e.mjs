@@ -565,6 +565,20 @@ async function freshBlock() {
   check("library: an empty installation explains how to start", await page.getByTestId("library-empty").isVisible());
   await page.getByTestId("library-empty").locator("button").click(); await sleep(500);
   check("library: the empty state opens the ready-made templates", (await page.getByRole("tab", { name: /Ready-made templates/ }).getAttribute("aria-selected")) === "true");
+  await page.goto(BASE + "/defense"); await sleep(1200);
+  const dsel = async (id) => page.getByTestId(id).evaluate((el) => ({ disabled: el.disabled, text: el.options[el.selectedIndex]?.text || "" }));
+  const [dScope, dOff, dOn] = [await dsel("defense-scope"), await dsel("defense-off"), await dsel("defense-on")];
+  check("defense: without a scope the notice says why and the empty lists say what to do",
+    /No signed scope yet\./.test(await page.getByTestId("defense-noscope").innerText())
+    && dScope.disabled && dScope.text === "No usable signed scope" && dOff.disabled && dOff.text === "Pick a scope first" && dOn.disabled && dOn.text === "Pick a scope first"
+    && await page.getByTestId("defense-start").isDisabled(), JSON.stringify([dScope, dOff, dOn]));
+  await page.goto(BASE + "/new?compare=1"); await sleep(1500);
+  const sw = page.getByTestId("compare-toggle").getByRole("switch");
+  const cmpEmpty = (await page.getByTestId("compare-empty").innerText().catch(() => "")).trim();
+  const swWasOn = (await sw.getAttribute("data-state")) === "checked" && await sw.isEnabled();
+  await sw.click(); await sleep(400);
+  check("compare: without a scope the empty target list says what to do, and comparing can be turned off",
+    cmpEmpty === "Pick a scope first." && swWasOn && (await sw.getAttribute("data-state")) === "unchecked" && await sw.isDisabled(), JSON.stringify({ cmpEmpty, swWasOn }));
   await page.goto(BASE + "/owasp"); await sleep(1200); await page.click("button:has-text('Start OWASP scan')"); await page.waitForSelector("[role=dialog]"); await sleep(600);
   check("OWASP dialog: without a scope it offers the quick scan instead", await page.getByTestId("owasp-noscope").isVisible());
   await page.getByTestId("owasp-to-quick").click(); await page.waitForURL(/\/new\?owasp=/); await sleep(1200);

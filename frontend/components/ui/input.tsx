@@ -8,12 +8,16 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
 Input.displayName = "Input";
 export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(({ className, ...p }, ref) => <textarea ref={ref} className={cn(field, "resize-y", className)} {...p} />);
 Textarea.displayName = "Textarea";
-export const NativeSelect = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(({ className, children, ...p }, ref) => (
-  <div className="relative">
-    <select ref={ref} className={cn(field, "appearance-none pr-10 [&>option]:bg-panel [&>option]:text-slate-100", className)} {...p}>{children}</select>
-    <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-  </div>
-));
+// `empty`: text shown in a disabled select when it has no options, so an empty list does not look like a broken control.
+export const NativeSelect = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement> & { empty?: string }>(({ className, children, empty, ...p }, ref) => {
+  const none = empty !== undefined && React.Children.toArray(children).length === 0;
+  return (
+    <div className="relative">
+      <select ref={ref} className={cn(field, "appearance-none pr-10 [&>option]:bg-panel [&>option]:text-slate-100", none && "cursor-not-allowed text-slate-400", className)} {...p} {...(none ? { disabled: true, value: "" } : {})}>{none ? <option value="">{empty}</option> : children}</select>
+      <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+    </div>
+  );
+});
 NativeSelect.displayName = "NativeSelect";
 export const Label = ({ className, help, children, ...p }: React.LabelHTMLAttributes<HTMLLabelElement> & { help?: string }) => (
   <label className={cn("mb-1.5 text-xs font-medium text-slate-400", help ? "flex items-center gap-1.5" : "block", className)} {...p}>{children}{help && <InfoTip text={help} />}</label>

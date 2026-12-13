@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, BookOpen, Check, GitCompareArrows, KeyRound, ListChecks, Play, Radio, Settings2, ShieldCheck, Target } from "lucide-react";
 import JudgeAdvisory from "@/components/JudgeAdvisory";
 import { api, ApiError, usePoll } from "@/lib/api";
+import { noUsableScope } from "@/lib/scopes";
 import PageHeader, { Notice } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -99,7 +100,7 @@ export default function NewTest() {
         {[["quick", "Quick scan"], ["custom", "Custom test"]].map(([k, l]) => <button key={k} role="tab" aria-selected={mode === k} data-testid={`mode-${k}`} onClick={() => setMode(k as any)} className={cn("rounded-lg px-4 py-1.5 text-sm font-medium transition", mode === k ? "bg-white/10 text-white shadow-glow" : "text-slate-400 hover:text-white")}>{l}</button>)}
       </div>
       {mode === "quick" && <QuickScan />}
-      {mode === "custom" && scopes && valid.length === 0 && <Notice tone="red"><b>No signed scope.</b> A test cannot start without a valid, signed scope. Create and sign one on the <Link href="/scopes" className="underline">Scopes</Link> page.</Notice>}
+      {mode === "custom" && scopes && valid.length === 0 && <Notice tone="red"><b>{noUsableScope(scopes)}</b> A test cannot start without a valid, signed scope. Create and sign one on the <Link href="/scopes" className="underline">Scopes</Link> page.</Notice>}
       {err && <Notice tone="red">{typeof err === "string" ? err : err.message}{typeof err !== "string" && err.reason && <span className="ml-2 font-mono text-xs opacity-70">[{err.reason}]</span>}</Notice>}
 
       {mode === "custom" && <>
@@ -136,14 +137,15 @@ export default function NewTest() {
           <motion.div key={step} custom={dir} initial={{ opacity: 0, x: 40 * dir }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -40 * dir }} transition={{ duration: 0.25 }}>
             {step === 0 && (
               <div className="grid gap-5 md:grid-cols-2">
-                <div><Label help="The scope is the signed permission slip: which addresses and attack types you may test, and how many tokens and requests you may spend. What should I enter? The system or app you are authorized to test.">Scope (signed)</Label><NativeSelect value={f.scopeId} onChange={(e) => set("scopeId", e.target.value)}>{valid.map((s: any) => <option key={s.id} value={s.id}>{s.name} · v{s.version} · {s.client}</option>)}</NativeSelect></div>
+                <div><Label help="The scope is the signed permission slip: which addresses and attack types you may test, and how many tokens and requests you may spend. What should I enter? The system or app you are authorized to test.">Scope (signed)</Label><NativeSelect empty="No usable signed scope" value={f.scopeId} onChange={(e) => set("scopeId", e.target.value)}>{valid.map((s: any) => <option key={s.id} value={s.id}>{s.name} · v{s.version} · {s.client}</option>)}</NativeSelect></div>
                 <div className={cn("flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] p-4", f.compare ? "md:col-span-2" : "")} data-testid="compare-toggle">
                   <div className="flex items-center gap-3"><GitCompareArrows className="h-5 w-5 text-violet-300" /><div><div className="text-sm font-medium text-white">Compare multiple targets (A/B benchmark)</div><div className="text-xs text-slate-500">Send the same test set to 2-4 endpoints of this scope and compare the models</div></div></div>
-                  <Toggle checked={f.compare} disabled={llmEps.length < 2} onCheckedChange={(v) => set("compare", v)} />
+                  <Toggle checked={f.compare} disabled={!f.compare && llmEps.length < 2} onCheckedChange={(v) => set("compare", v)} />
                 </div>
-                {!f.compare && <div><Label help="Which address from the scope this test should hit.">Endpoint</Label><NativeSelect value={f.endpoint} onChange={(e) => set("endpoint", e.target.value)}>{llmEps.map((e: any) => <option key={e.url} value={e.url}>{e.model} - {e.url}</option>)}</NativeSelect></div>}
+                {!f.compare && <div><Label help="Which address from the scope this test should hit.">Endpoint</Label><NativeSelect empty={scope ? "This scope has no endpoint to test" : "Pick a scope first"} value={f.endpoint} onChange={(e) => set("endpoint", e.target.value)}>{llmEps.map((e: any) => <option key={e.url} value={e.url}>{e.model} - {e.url}</option>)}</NativeSelect></div>}
                 {f.compare ? (
                   <div className="md:col-span-2"><Label>Targets <span className="text-slate-600">(choose 2-4; every one must be an endpoint of the signed scope)</span></Label>
+                    {llmEps.length < 2 && <div className="mb-2 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-sm text-slate-400" data-testid="compare-empty">{!scope ? "Pick a scope first." : `Comparing needs at least two endpoints in the scope; this one has ${llmEps.length}. Add more in a new scope version, or turn comparing off.`}</div>}
                     <div className="space-y-2">{llmEps.map((e: any) => { const on = f.targets.includes(e.url); return (
                       <div key={e.url} className={cn("rounded-xl border px-3.5 py-2.5 transition", on ? "border-violet-400/50 bg-violet-500/10" : "border-white/10 bg-white/[0.03]")}>
                         <label className="flex cursor-pointer items-center gap-3 text-sm text-slate-200"><Check_ checked={on} onCheckedChange={(v) => set("targets", v ? [...f.targets, e.url].slice(0, 4) : f.targets.filter((x: string) => x !== e.url))} /><span className="font-medium">{e.model}</span><span className="truncate font-mono text-xs text-slate-500">{e.url}</span></label>
