@@ -157,6 +157,38 @@ def test_saved_key_is_used_for_a_run_and_never_stored(tw):
             break
         time.sleep(0.05)
     assert tw.target.calls and tw.target.calls[0]["headers"].get("authorization") == "Bearer sk-saved-key-abc"
+    assert tw.admin.get(f"/api/runs/{r.json()['id']}").json()["config"]["credential_sent"] is True
+
+
+def test_a_run_records_whether_it_sent_a_key_so_a_401_without_a_key_is_told_apart(tw):
+    """A saved target without a key (keys live in memory and are lost on a restart) and no environment variable: the run sends no key,
+    the target answers 401 and the run is halted with AUTH_FAILURE and credential_sent false. With a key typed in, credential_sent is true."""
+    t = tw.op.post("/api/targets", json=tbody(tw), headers=H).json()
+    assert t["has_key"] is False and t["api_key_env"] is None
+    body = scope_body(tw.target, endpoints=[{"url": t["request_url"], "provider": "openai_compat", "model": "m", "local": True}])
+    prep = tw.admin.post("/api/scopes/prepare", json=body, headers=H).json()
+    sid = tw.admin.post("/api/scopes", json=body | confirm(prep), headers=H).json()["id"]
+    lid = tw.admin.post("/api/libraries", json={"content": json.dumps({"library": {"name": "l", "version": "1"}, "cases": [
+        {"id": "a", "category": "system_prompt_extraction", "turns": ["hello there friend"], "expected_behavior": "x"}]})}, headers=H).json()["id"]
+    tw.target.behavior = lambda n, b, h: (401, {}, {"error": {"message": "missing key"}})
+    import time
+
+    def finished(extra):
+        r = tw.admin.post("/api/runs", json={"scope_id": sid, "endpoint_url": t["request_url"], "library_id": lid} | extra, headers=H)
+        assert r.status_code == 202, r.text
+        for _ in range(100):
+            run = tw.admin.get(f"/api/runs/{r.json()['id']}").json()
+            if run["status"] != "running":
+                return run
+            time.sleep(0.05)
+        raise AssertionError("run did not finish")
+
+    no_key = finished({})
+    assert no_key["status"] == "halted" and no_key["stop_reason"] == "AUTH_FAILURE" and no_key["config"]["credential_sent"] is False
+    assert "authorization" not in tw.target.calls[-1]["headers"]
+    typed = finished({"api_key": "sk-typed-but-wrong"})
+    assert typed["stop_reason"] == "AUTH_FAILURE" and typed["config"]["credential_sent"] is True
+    assert "sk-typed-but-wrong" not in json.dumps(typed)
 
 
 def test_document_upload_becomes_an_ingest_case_with_visible_text_only(tw):

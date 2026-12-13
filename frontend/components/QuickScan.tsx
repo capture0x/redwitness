@@ -101,6 +101,7 @@ export default function QuickScan() {
           {web && <div className="md:col-span-2"><WebChatFields testPrefix="qs" input={f.request_template} reply={f.response_path} send={f.done_path} onChange={(k, v) => set(k, v)} onSession={(v) => { setF((p: any) => ({ ...p, auth_type: "cookie", api_key: v })); }} /></div>}
           <div className="md:col-span-2"><AuthFields testPrefix="qs" f={f} set={set} /></div></>}
         {targetId && saved && <div className="md:col-span-2 text-xs text-slate-400">Uses the saved target <span className="font-mono text-slate-300">{saved.request_url}</span>{saved.has_key ? " and its key held in memory." : saved.api_key_env ? ` and the key from $${saved.api_key_env}.` : "."}
+          {!saved.has_key && !saved.api_key_env && !saved.has_oauth && saved.auth_type !== "none" && !f.api_key && <div className="mt-3" data-testid="qs-no-key"><Notice tone="amber"><b>This target has no key.</b> None is held in memory (saved keys are kept in memory only and are cleared when the server restarts) and no environment variable is set. If the target needs a key, enter it below or under <Link href="/targets" className="underline">Targets</Link> → Edit; otherwise it will refuse the scan.</Notice></div>}
           <div className="mt-3"><Label>Credential (optional: replaces the one held in memory)</Label><Input type="password" autoComplete="off" value={f.api_key} onChange={(e) => set("api_key", e.target.value)} /></div></div>}
       </div>
 

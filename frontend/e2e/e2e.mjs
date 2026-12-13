@@ -474,7 +474,35 @@ async function runOwaspSection() {
   await remainingBlock();
   await assistantBlock();
   await detectionBlock();
+  await noKeyBlock();
   await logout();
+}
+
+/** A saved target without a key (keys live in server memory and are lost on a restart): Quick scan warns before the scan, and the run page says no key
+ *  was sent instead of "the target rejected the API key". The fake /oauth/ path answers 401 to any request without a valid token. */
+async function noKeyBlock() {
+  const t = (await api("POST", "/targets", { name: "No-key target", provider: "openai_compat", base_url: `${MOCK}/oauth/v1`, model: "acmebot", local: true })).json;
+  check("no key: the saved target has no key and no environment variable", t.has_key === false && !t.api_key_env, JSON.stringify(t).slice(0, 160));
+  await page.goto(BASE + "/new"); await sleep(1500);
+  await page.getByTestId("qs-target").selectOption(t.id); await sleep(400);
+  const warn = page.getByTestId("qs-no-key");
+  const shown = await warn.isVisible() && /This target has no key/.test(await warn.innerText());
+  const cred = page.locator("label:text-is('Credential (optional: replaces the one held in memory)') + input");
+  await cred.fill("sk-typed"); await sleep(200); const hidden = (await warn.count()) === 0;
+  await cred.fill(""); await sleep(200);
+  check("no key: Quick scan warns that the saved target has no key, and the warning goes once a key is typed", shown && hidden && await warn.isVisible());
+  await page.getByTestId("qs-cats").locator("button:text-is('Clear')").click(); await sleep(200);
+  await page.getByTestId("qs-cats").locator("button[title]").first().click(); await sleep(200);
+  await page.getByTestId("qs-review").click(); await page.waitForSelector("[data-testid=qs-plan]", { timeout: 15000 });
+  await page.getByTestId("qs-authorized").click(); await page.getByTestId("qs-start").click(); await page.waitForURL(/\/runs\//, { timeout: 20000 });
+  const id = page.url().split("/runs/")[1].split(/[?#]/)[0];
+  const run = await waitRun(id);
+  check("no key: the run stops with AUTH_FAILURE and records that no key was sent", run.status === "halted" && run.stop_reason === "AUTH_FAILURE" && run.config.credential_sent === false,
+    JSON.stringify({ status: run.status, stop: run.stop_reason, sent: run.config.credential_sent }));
+  await page.goto(`${BASE}/runs/${id}`); await sleep(1500);
+  const msg = page.getByTestId("run-no-key");
+  check("no key: the run page says no API key was sent and where to enter it", await msg.isVisible() && /No API key was sent/.test(await msg.innerText())
+    && (await msg.locator("a[href='/targets']").count()) === 1 && !(await page.locator("main").innerText()).includes("The target rejected the API key"));
 }
 
 /** The assistant chat: answers with the run on screen as context, opens from a finding, and its proposed tests run only after approval, under a scope. */

@@ -529,6 +529,12 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                     return Credential(t["auth_type"], targetcfg.clean_credential(t["auth_type"], env), t.get("auth_header") or "Authorization", target_extra.get(t["id"], ()))
         return env
 
+    def _has_secret(key) -> bool:
+        """Whether a run sends any credential (only the yes/no is stored): lets the run page tell "no key was sent" from "the key was rejected"."""
+        if isinstance(key, Credential):
+            return bool(key.value) or key.oauth is not None or bool(key.extra)
+        return bool(key)
+
     app = FastAPI(title="RedWitness", version="1.8.8")
     hosts = ["localhost", "127.0.0.1", "testserver"] + [h for h in os.environ.get("REDWITNESS_ALLOWED_HOSTS", "").split(",") if h]
     app.state.store, app.state.keyring, app.state.live, app.state.auth = store, ring, live, auth
@@ -956,6 +962,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             "library": {"id": body.library_id, "name": lib.name, "version": lib.version, "sha256": lib.sha256},
             "categories": body.categories, "stream": body.stream, "replay_n": cfg.replay_n, "replay_k": cfg.replay_k,
             "cases": len(cases), "model": ep.model, "scope_version": scope.version, "second_identity": key_b is not None,
+            "credential_sent": _has_secret(key),
             "started_by": request.state.user, "canaries": len(canaries), "secret_scan": body.secret_scan,
             "pii_scan": body.pii_scan, "protected_texts": len(protected),
             "owasp_planned": planned, "owasp_skipped": skipped, "ingest_cleanup": bool(ep.ingest_delete_url),
