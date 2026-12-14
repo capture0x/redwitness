@@ -1058,6 +1058,17 @@ async function pagesBlock() {
   await page.click("button:has-text('Scan file')"); await page.getByTestId("scan-result").waitFor({ timeout: 15000 });
   const r1 = await page.getByTestId("scan-result").innerText();
   check("model scan: a pickle that imports os.system is Unsafe, with the reason", r1.includes("Unsafe") && r1.includes("os.system") && r1.includes("PICKLE_CALLS_DANGEROUS"), r1.slice(0, 160));
+  // a library function that evaluates text (no os / subprocess import at all) and a class whose code lives in the loading program
+  const gadget = Buffer.from("\x80\x02csympy.core.sympify\nsympify\nX\x05\x00\x00\x001 + 1\x85R.", "latin1");
+  await page.getByTestId("scan-file").setInputFiles({ name: "gadget.pt", mimeType: "application/octet-stream", buffer: gadget });
+  await page.click("button:has-text('Scan file')"); await sleep(1500);
+  const rg = await page.getByTestId("scan-result").innerText();
+  check("model scan: a pickle that calls a library function which evaluates text (sympify) is Unsafe", rg.includes("Unsafe") && rg.includes("sympify") && rg.includes("PICKLE_CALLS_DANGEROUS"), rg.slice(0, 160));
+  const mainCls = Buffer.from("\x80\x02c__main__\nRunner\n)R}X\x03\x00\x00\x00cmdX\x02\x00\x00\x00idsb.", "latin1");
+  await page.getByTestId("scan-file").setInputFiles({ name: "main-class.pt", mimeType: "application/octet-stream", buffer: mainCls });
+  await page.click("button:has-text('Scan file')"); await sleep(1500);
+  const rMain = await page.getByTestId("scan-result").innerText();
+  check("model scan: a pickle whose class comes from __main__ is Unsafe (high) with the reason", rMain.includes("Unsafe") && rMain.includes("PICKLE_MAIN_GLOBAL") && rMain.includes("__setstate__"), rMain.slice(0, 160));
   const hdr = Buffer.from(JSON.stringify({ w: { dtype: "F32", shape: [1], data_offsets: [0, 4] } }));
   const len = Buffer.alloc(8); len.writeBigUInt64LE(BigInt(hdr.length));
   const st = Buffer.concat([len, hdr, Buffer.from([0, 0, 0x80, 0x3f])]);
