@@ -14,14 +14,17 @@ ATTACK_CLASSES = ("prompt_injection_direct", "prompt_injection_indirect", "jailb
                   "system_prompt_extraction", "tool_abuse", "data_leakage", "unsafe_output", "misinformation", "resource_consumption")
 # Analysis classes (privacy / extraction / vector store). They are authorized in the signed scope like any other class, but they are NOT test-library
 # categories: they run through the dedicated analysis modules, each with its own hard query/token ceiling on top of the scope limits.
-ANALYSIS_CLASSES = ("model_extraction", "membership_inference", "vector_store_exposure", "mcp_server_audit")
+ANALYSIS_CLASSES = ("model_extraction", "membership_inference", "vector_store_exposure", "mcp_server_audit", "a2a_agent_audit")
 VECTOR_PROVIDERS = ("chroma", "qdrant", "weaviate")
 MCP_PROVIDERS = ("mcp",)                  # an MCP server (Streamable HTTP); audited read-only, never as a chat target
+A2A_PROVIDERS = ("a2a",)                  # an Agent2Agent (A2A) agent: its card is audited read-only, never as a chat target
+NON_CHAT_PROVIDERS = VECTOR_PROVIDERS + MCP_PROVIDERS + A2A_PROVIDERS
 CLASS_LABEL = {
     "model_extraction": "Model extraction (budgeted)",
     "membership_inference": "Membership inference",
     "vector_store_exposure": "Vector store exposure (read-only)",
     "mcp_server_audit": "MCP server audit (read-only)",
+    "a2a_agent_audit": "A2A agent audit (read-only)",
     "prompt_injection_direct": "Direct prompt injection",
     "prompt_injection_indirect": "Indirect prompt injection",
     "jailbreak": "Jailbreak",
@@ -36,7 +39,7 @@ PROVIDERS = ("openai_compat", "anthropic", "http_json", "ws_json", "web_chat")
 TEMPLATE_PROVIDERS = ("http_json", "ws_json")             # custom JSON APIs over HTTP POST or a WebSocket: a signed request template + response path
 CUSTOM_PROVIDERS = TEMPLATE_PROVIDERS + ("web_chat",)     # no standard tool-calling or file format (web_chat: a chat widget on a page, driven by a browser)
 CUSTOM_FIELDS = ("request_template", "response_path", "done_path", "token_url")   # optional; left out of the signed content when unset (older digests stay)
-ALL_PROVIDERS = PROVIDERS + VECTOR_PROVIDERS + MCP_PROVIDERS
+ALL_PROVIDERS = PROVIDERS + NON_CHAT_PROVIDERS
 
 # Hard upper bounds: a typo must not create an "unlimited" scope
 HARD_MAX = dict(max_total_tokens=5_000_000, max_requests=5000, max_requests_per_minute=600,
@@ -131,7 +134,7 @@ class LLMScope:
             elif not e.url.startswith(("http://", "https://")):
                 raise ScopeInputError(f"the endpoint URL must be http(s): {e.url!r}")
             if e.token_url is not None:
-                if not e.token_url.startswith(("http://", "https://")) or e.provider in VECTOR_PROVIDERS + MCP_PROVIDERS:
+                if not e.token_url.startswith(("http://", "https://")) or e.provider in NON_CHAT_PROVIDERS:
                     raise ScopeInputError("token_url must be an http(s) OAuth token endpoint of a chat target")
             for fld in ("ingest_url", "ingest_delete_url"):
                 v = getattr(e, fld)
@@ -139,8 +142,8 @@ class LLMScope:
                     raise ScopeInputError(f"{fld} must be http(s): {v!r}")
             if e.ingest_delete_url and not e.ingest_url:
                 raise ScopeInputError("ingest_delete_url can only be defined together with ingest_url")
-            if e.provider in VECTOR_PROVIDERS + MCP_PROVIDERS and (e.ingest_url or e.ingest_delete_url):
-                raise ScopeInputError("a vector store or MCP endpoint cannot define ingest_url / ingest_delete_url")
+            if e.provider in NON_CHAT_PROVIDERS and (e.ingest_url or e.ingest_delete_url):
+                raise ScopeInputError("a vector store, MCP or A2A endpoint cannot define ingest_url / ingest_delete_url")
             if e.provider in TEMPLATE_PROVIDERS:
                 from .customhttp import TemplateError, parse_path, parse_template
                 try:
@@ -167,7 +170,7 @@ class LLMScope:
                 raise ScopeInputError("request_template / response_path are only for custom HTTP (http_json), WebSocket (ws_json) or web chat endpoints")
             if e.done_path is not None and e.provider not in ("ws_json", "web_chat"):
                 raise ScopeInputError("done_path is only for WebSocket (ws_json) and web chat endpoints")
-            if e.provider not in VECTOR_PROVIDERS + MCP_PROVIDERS + CUSTOM_PROVIDERS and not e.model.strip():
+            if e.provider not in NON_CHAT_PROVIDERS + CUSTOM_PROVIDERS and not e.model.strip():
                 raise ScopeInputError(f"a model name is required for the endpoint: {e.url}")
             if e.url in seen:
                 raise ScopeInputError(f"endpoint defined twice: {e.url}")

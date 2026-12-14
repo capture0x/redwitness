@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/misc";
 import { api, fmtDate, fmtNum, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
+import { NOT_CHAT } from "@/lib/scopes";
 import { useQueryClient } from "@tanstack/react-query";
 
 const VEC = ["chroma", "qdrant", "weaviate"];
@@ -59,7 +60,7 @@ export default function Privacy() {
   const k = KINDS[tab];
   const valid = (scopes || []).filter((s: any) => s.valid && s.attack_classes.includes(k.cls));
   const scope = valid.find((s: any) => s.id === f.scopeId);
-  const eps = useMemo(() => (scope?.endpoints || []).filter((e: any) => (tab === "vector") === VEC.includes(e.provider)), [scope, tab]);
+  const eps = useMemo(() => (scope?.endpoints || []).filter((e: any) => tab === "vector" ? VEC.includes(e.provider) : !NOT_CHAT.includes(e.provider)), [scope, tab]);
   useEffect(() => { setF((p: any) => ({ ...p, scopeId: valid[0]?.id || "" })); setErr(""); }, [tab, scopes]); // eslint-disable-line
   useEffect(() => { set("endpoint", eps[0]?.url || ""); }, [f.scopeId, tab, eps.length]); // eslint-disable-line
   const { data: detail } = usePoll(() => (sel ? api(`/analyses/${sel}`) : Promise.resolve(null)), sel ? 2000 : 0, [sel]);

@@ -391,6 +391,7 @@ These modules test layers other than the chat endpoint. They are **analyses**, n
 | Membership inference | `privacy.py` | Yes, continuation prompts | 40 samples per group, 40,000 tokens | SHA-256 of each sample and its scores. No text |
 | Vector store exposure | `vectorprobe.py` | Yes, read-only allowlisted GET/POST, no credentials | 3 records per collection, 10 collections | Masked, truncated previews, embedding sizes |
 | Model supply chain | `modelscan.py` | No (an uploaded file is parsed, never loaded or executed) | 32 MB | Hash, format, findings (not the file) |
+| A2A agent audit | `a2ascan.py` | Yes, card reads plus one task lookup (`GetTask`, or `tasks/get` on 0.x) without a credential (and the extended card with one), to the signed origin only | 1 MB per answer, 200 skills per card | Card summary, skills (secrets masked), card hashes for the rug-pull check |
 
 Vector endpoints are authorized in the signed scope like any other (`provider` of `chroma`, `qdrant` or `weaviate`, class `vector_store_exposure`), and
 every probe goes through `Governor.authorize_probe`. Extraction and membership results are indicators: the surrogate is a retrieval lookup, not a trained model, and a

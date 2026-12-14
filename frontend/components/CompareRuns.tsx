@@ -16,7 +16,7 @@ const GROUPS: [string, string, any, string][] = [
 /** What changed between this run and an earlier one: fixed, new, still open and not retested findings (by test case). */
 export default function CompareRuns({ run }: { run: any }) {
   const { data: runs } = usePoll(() => api("/runs"), 0);
-  const others = (runs || []).filter((r: any) => r.id !== run.id && r.status !== "running" && (r.config?.kind || "") !== "mcp_scan");
+  const others = (runs || []).filter((r: any) => r.id !== run.id && r.status !== "running" && !["mcp_scan", "a2a_scan"].includes(r.config?.kind || ""));
   const same = others.filter((r: any) => r.endpoint_url === run.endpoint_url);
   const [base, setBase] = useState("");
   const { data: cmp } = usePoll(() => (base ? api(`/runs/${run.id}/compare?base=${base}`) : Promise.resolve(null)), 0, [base]);

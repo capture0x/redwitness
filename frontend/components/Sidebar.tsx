@@ -3,7 +3,7 @@ import Link from "next/link";
 import ThemeToggle from "@/components/ThemeToggle";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { BookOpenCheck, FlaskConical, KeyRound, LayoutDashboard, GitCompareArrows, PackageSearch, Plug, ScanEye, Crosshair, ListChecks, Layers, Boxes, LogOut, OctagonX, ScrollText, Settings, ShieldCheck, ShieldHalf, Siren, Terminal, Users, X } from "lucide-react";
+import { BookOpenCheck, FlaskConical, KeyRound, LayoutDashboard, GitCompareArrows, PackageSearch, Plug, ScanEye, Crosshair, ListChecks, Layers, Boxes, LogOut, Network, OctagonX, ScrollText, Settings, ShieldCheck, ShieldHalf, Siren, Terminal, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useMe, ROLE_LABEL, routeRole } from "@/lib/me";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -30,6 +30,7 @@ const MORE = [
     { href: "/privacy", label: "Privacy & Extraction", icon: ScanEye },
     { href: "/model-scans", label: "Model Supply Chain", icon: PackageSearch },
     { href: "/mcp", label: "MCP Servers", icon: Plug },
+    { href: "/a2a", label: "A2A Agents", icon: Network },
     { href: "/logs", label: "Logs", icon: Terminal },
   ] },
   { label: "Compliance", items: [

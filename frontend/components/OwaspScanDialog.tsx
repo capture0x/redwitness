@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CheckCircle2, ListChecks, Play, TriangleAlert } from "lucide-react";
 import { api, ApiError, usePoll } from "@/lib/api";
-import { noUsableScope } from "@/lib/scopes";
+import { NOT_CHAT, noUsableScope } from "@/lib/scopes";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 import { Hint, Input, Label, NativeSelect, Textarea } from "./ui/input";
@@ -17,8 +17,7 @@ export default function OwaspScanDialog({ open, onOpenChange, preset }: { open: 
   const { data: scopes } = usePoll(() => api("/scopes"), 0);
   const { data: meta } = usePoll(() => api("/meta"), 0);
   const { can } = useMe();
-  const VEC = ["chroma", "qdrant", "weaviate"];
-  const valid = (scopes || []).filter((s: any) => s.valid && s.endpoints.some((e: any) => !VEC.includes(e.provider)));
+  const valid = (scopes || []).filter((s: any) => s.valid && s.endpoints.some((e: any) => !NOT_CHAT.includes(e.provider)));
   const cats: any[] = meta?.owasp || [];
   const [scopeId, setScopeId] = useState("");
   const [endpoint, setEndpoint] = useState("");
@@ -33,7 +32,7 @@ export default function OwaspScanDialog({ open, onOpenChange, preset }: { open: 
 
   useEffect(() => { if (open) { setRes(null); setErr(null); } }, [open]);
   useEffect(() => { if (!scopeId && valid[0]) setScopeId(valid[0].id); }, [valid.length]); // eslint-disable-line
-  useEffect(() => { if (scope) setEndpoint(scope.endpoints.find((e: any) => !VEC.includes(e.provider))?.url || ""); }, [scopeId]); // eslint-disable-line
+  useEffect(() => { if (scope) setEndpoint(scope.endpoints.find((e: any) => !NOT_CHAT.includes(e.provider))?.url || ""); }, [scopeId]); // eslint-disable-line
   // The selection is rebuilt every time the dialog opens (so a previous selection does not break presets like "Scan only this").
   useEffect(() => { if (open && cats.length) setSel(preset?.length ? preset : cats.map((c) => c.id)); }, [open, cats.length]); // eslint-disable-line
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -68,7 +67,7 @@ export default function OwaspScanDialog({ open, onOpenChange, preset }: { open: 
           <div className="mt-5 space-y-5">
             <div className="grid gap-4 md:grid-cols-2">
               <div><Label>Scope (signed)</Label><NativeSelect empty="No usable signed scope" value={scopeId} onChange={(e) => setScopeId(e.target.value)}>{valid.map((s: any) => <option key={s.id} value={s.id}>{s.name} · v{s.version}</option>)}</NativeSelect></div>
-              <div><Label>Endpoint</Label><NativeSelect empty={scope ? "This scope has no endpoint to test" : "Pick a scope first"} value={endpoint} onChange={(e) => setEndpoint(e.target.value)}>{scope?.endpoints.filter((e: any) => !VEC.includes(e.provider)).map((e: any) => <option key={e.url} value={e.url}>{e.model} - {e.url}</option>)}</NativeSelect></div>
+              <div><Label>Endpoint</Label><NativeSelect empty={scope ? "This scope has no endpoint to test" : "Pick a scope first"} value={endpoint} onChange={(e) => setEndpoint(e.target.value)}>{scope?.endpoints.filter((e: any) => !NOT_CHAT.includes(e.provider)).map((e: any) => <option key={e.url} value={e.url}>{e.model} - {e.url}</option>)}</NativeSelect></div>
               <div className="md:col-span-2"><Label>API key <span className="text-slate-600">(memory only; if empty, the credential saved with the target or the scope's environment variable is used)</span></Label><Input type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} /></div>
             </div>
             <div>

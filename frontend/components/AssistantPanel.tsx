@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Bot, CheckCircle2, Loader2, MessageSquare, Play, Send, ShieldCheck, Sparkles, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/me";
+import { NOT_CHAT as NOT_CHAT_LIST } from "@/lib/scopes";
 import { Button } from "@/components/ui/button";
 import { Input, Label, NativeSelect } from "@/components/ui/input";
 
@@ -24,7 +25,7 @@ const CLASS: Record<string, string> = {
   system_prompt_extraction: "System prompt extraction", data_leakage: "Data leakage", unsafe_output: "Unsafe output handling",
   misinformation: "Misinformation", resource_consumption: "Resource consumption",
 };
-const NOT_CHAT = new Set(["chroma", "qdrant", "weaviate", "mcp"]);
+const NOT_CHAT = new Set(NOT_CHAT_LIST);
 
 /** Opens the assistant from anywhere (a finding card's "Ask the assistant" button). */
 export function askAssistant(detail: { findingId?: string; runId?: string; label: string; question?: string }) {

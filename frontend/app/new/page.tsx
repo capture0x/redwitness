@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, BookOpen, Check, GitCompareArrows, KeyRound, ListChecks, Play, Radio, Settings2, ShieldCheck, Target } from "lucide-react";
 import JudgeAdvisory from "@/components/JudgeAdvisory";
 import { api, ApiError, usePoll } from "@/lib/api";
-import { noUsableScope } from "@/lib/scopes";
+import { NOT_CHAT, noUsableScope } from "@/lib/scopes";
 import PageHeader, { Notice } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -61,14 +61,14 @@ export default function NewTest() {
   };
   const scope = valid.find((s: any) => s.id === f.scopeId);
   const lib = libs?.find((l: any) => l.id === f.libId);
-  const VEC = ["chroma", "qdrant", "weaviate"], ANALYSIS = ["model_extraction", "membership_inference", "vector_store_exposure"];
-  const llmEps = (scope?.endpoints || []).filter((e: any) => !VEC.includes(e.provider));
+  const ANALYSIS = ["model_extraction", "membership_inference", "vector_store_exposure", "mcp_server_audit", "a2a_agent_audit"];
+  const llmEps = (scope?.endpoints || []).filter((e: any) => !NOT_CHAT.includes(e.provider));
   const label = (id: string) => meta?.attack_classes?.find((c: any) => c.id === id)?.label || id;
 
   useEffect(() => { if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("compare") === "1") { setMode("custom"); set("compare", true); } }, []); // eslint-disable-line
   useEffect(() => { if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("aisvs")) { setMode("custom"); setF((p: any) => ({ ...p, fwKind: "aisvs", fwIds: ["*"] })); } }, []); // eslint-disable-line
   useEffect(() => { if (!f.scopeId && valid[0]) set("scopeId", valid[0].id); }, [valid.length]); // eslint-disable-line
-  useEffect(() => { if (scope) setF((p: any) => ({ ...p, endpoint: scope.endpoints.find((e: any) => !VEC.includes(e.provider))?.url || "", targets: [], keys: {}, cats: scope.attack_classes.filter((c: string) => !ANALYSIS.includes(c)) })); }, [f.scopeId]); // eslint-disable-line
+  useEffect(() => { if (scope) setF((p: any) => ({ ...p, endpoint: scope.endpoints.find((e: any) => !NOT_CHAT.includes(e.provider))?.url || "", targets: [], keys: {}, cats: scope.attack_classes.filter((c: string) => !ANALYSIS.includes(c)) })); }, [f.scopeId]); // eslint-disable-line
   useEffect(() => { if (!f.libId && libs?.[0]) set("libId", libs[0].id); }, [libs, f.libId]);
   useEffect(() => { if (settings) setF((p: any) => ({ ...p, replayN: settings.replay_n, replayK: settings.replay_k })); }, [settings]);
 

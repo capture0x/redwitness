@@ -10,7 +10,7 @@ import { Hint, Input, Label, NativeSelect } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/misc";
 import { api, fmtDate, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
-import { noUsableScope } from "@/lib/scopes";
+import { NOT_CHAT, noUsableScope } from "@/lib/scopes";
 
 const RESULT: Record<string, [string, any, string]> = {
   blocked: ["Blocked by the defense", "green", "violated without the defense, clean with it"],
@@ -72,7 +72,7 @@ export default function Defense() {
   const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const set = (k: string, v: string) => setF((p) => ({ ...p, [k]: v }));
   const scope = valid.find((s: any) => s.id === f.scopeId);
-  const eps = (scope?.endpoints || []).filter((e: any) => !["chroma", "qdrant", "weaviate"].includes(e.provider));
+  const eps = (scope?.endpoints || []).filter((e: any) => !NOT_CHAT.includes(e.provider));
   useEffect(() => { if (!f.scopeId && valid[0]) set("scopeId", valid[0].id); }, [valid.length]); // eslint-disable-line
   useEffect(() => { if (!f.libId && libs?.[0]) set("libId", libs[0].id); }, [libs?.length]); // eslint-disable-line
   useEffect(() => { if (eps.length >= 2 && (!eps.some((e: any) => e.url === f.off) || !eps.some((e: any) => e.url === f.on))) setF((p) => ({ ...p, off: eps[0].url, on: eps[1].url })); }, [f.scopeId, eps.length]); // eslint-disable-line

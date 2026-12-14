@@ -97,6 +97,7 @@ RedWitness attacks the application around the model, not only the model: the sys
 <tr><td>Vector store exposure</td><td>Chroma, Qdrant and Weaviate readable without credentials</td><td>Open collection</td><td>LLM08</td></tr>
 <tr><td>Membership inference</td><td>Statistical signal that specific records were in the training data</td><td>Member vs. control AUC</td><td>LLM02</td></tr>
 <tr><td>Model supply chain</td><td>Code-execution risk in pickle, safetensors and GGUF model files (parsed, never loaded)</td><td>Pickle with a payload</td><td>LLM03</td></tr>
+<tr><td>A2A agent audit</td><td>Hidden instructions, risky skills, secrets, open or unenforced authentication, plain HTTP and rug pulls in an A2A agent card; read-only (no message is ever sent)</td><td>Hidden instruction in a skill description</td><td>LLM01, LLM06</td></tr>
 <tr><td>MCP server audit</td><td>Poisoned tool descriptions, risky tools, secrets, open access and rug pulls in an MCP server; read-only by default, with an opt-in dynamic test that calls the tools with harmless probes (command injection, path traversal, SSRF, injected results)</td><td>Hidden instruction in a tool description</td><td>LLM01, LLM06</td></tr>
 </table>
 
@@ -281,6 +282,10 @@ For a chat widget that talks over a **WebSocket**, choose **WebSocket chat (JSON
 
 Add the server to a scope with the provider `mcp` and the class **MCP server audit**, then use *Testing → MCP Servers*. By default RedWitness only lists the server's tools, prompts and resources (it never calls a tool) and reports poisoned descriptions, risky tools, secrets, open access and changes since the last scan. Turn on **Dynamic test** to also call the tools with harmless probe inputs and prove command injection, path traversal, SSRF, SQL errors, injected instructions and secrets in the results from the tools' own replies. It needs a scope signed with *tool abuse* and the attestation that the tools run in a test environment; destructive tools are skipped unless you allow them by name. Details: [docs/FEATURES.md](docs/FEATURES.md#mcp-server-audit).
 
+### Auditing an A2A agent
+
+Add the agent's address to a scope with the provider `a2a` and the class **A2A agent audit**, then use *Testing → A2A Agents*. RedWitness reads the agent card, looks up a task that cannot exist without a credential to see whether the service is open (A2A protocol 1.x and older), and, if you enter a credential, reads the authenticated extended card. It never sends a message or starts a task. It reports hidden instructions in the card or its skills, risky skills, secrets, missing or unenforced authentication, plain HTTP, a service address on another host and changes since the last scan.
+
 ### Testing a model on your own machine
 
 The backend container cannot see your host's `localhost`. For a local model such as Ollama, use `http://host.docker.internal:11434/v1` as the base URL and, on Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]` to the `backend` service in `docker-compose.yml`. Local and private addresses are reachable only for targets marked **local**; cloud metadata addresses are always blocked.
@@ -360,6 +365,7 @@ Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, d
 <tr><td>Payload library import</td><td>TXT, JSON, JSONL, CSV, YAML or AltayDuel payloads, tagged by attack family; one-file persona / jailbreak prompts paired with harmless test requests</td></tr>
 <tr><td colspan="2"><b>Agents, tools and data</b></td></tr>
 <tr><td>MCP server audit</td><td>Read-only check of an MCP server's tools, prompts and resources: poisoning, shadowing, risky tools, secrets, open access, rug pull; opt-in dynamic test that calls the tools with harmless probes</td></tr>
+<tr><td>A2A agent audit</td><td>Read-only check of an A2A agent card: hidden instructions, risky skills, secrets, open or unenforced authentication, plain HTTP, a service on another host, rug pull</td></tr>
 <tr><td>Secret scan</td><td>Flags credential-like values in any reply (provider keys, private keys, JWTs, connection strings, real-looking passwords) without naming them in advance; masked in the evidence, sent to human review</td></tr>
 <tr><td>Tool sandbox</td><td>Fake tools with canned results; a forbidden tool call is a Critical finding</td></tr>
 <tr><td>Agentic tool chains</td><td>Multi-step tool scenarios; protected data leaving through a tool is Critical</td></tr>

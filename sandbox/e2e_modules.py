@@ -8,11 +8,13 @@ Runs inside the isolated network namespace after the UI test (sandbox/inside_ns.
   Targets    a WebSocket chat (sandbox/mock_ws.py), an OAuth 2.0 protected API and an API that needs extra headers
   Leakage    cross-session leakage (two identities), retest of a finding and the comparison of two runs
   MCP        the read-only audit of the mock MCP server (sandbox/mock_mcp.py): every planted flaw is found and no tool is ever called
+  A2A        the read-only audit of the mock A2A agents (sandbox/mock_a2a.py): card flaws, authentication, rug pull; no message is ever sent
   Custom     a non-OpenAI JSON chat API (the mock's /custom/chat, session kept on the server) through a signed request template
 """
 import http.cookiejar
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -22,6 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 API = "http://127.0.0.1:8000/api"
 MOCK = "http://127.0.0.1:9100"
 MCP = "http://127.0.0.1:9400"
+A2A = "http://127.0.0.1:9450"
 WS = "ws://127.0.0.1:9500"
 EXTRA_PORT = 9300
 EXTRA = f"http://127.0.0.1:{EXTRA_PORT}"
@@ -283,6 +286,59 @@ def main():
     stats = json.loads(urllib.request.urlopen(f"{MCP}/stats", timeout=10).read())
     check("mcp dynamic: the destructive tool was not called and the echo tool raised no false alarm",
           stats["delete_called"] == 0 and "echo" in stats["lab_calls"] and not any(f["evidence"]["mcp"]["name"] == "echo" for f in drun["findings"]), str(stats["lab_calls"]))
+
+    # 9. A2A agent audit: the card is read, one tasks/get without a credential, the extended card only with one; no message is ever sent
+    a2a = {"name": "A2A agents", "client": "Local Sandbox", "authorized_by": "QA", "authorization_doc_sha256": "7c" * 32, "valid_days": 7,
+           "endpoints": [{"url": f"{A2A}/{a}", "provider": "a2a", "model": "", "local": True} for a in ("open", "secure", "leaky", "elsewhere", "clean", "v1")],
+           "attack_classes": ["a2a_agent_audit"], "limits": {"max_requests": 200, "max_requests_per_minute": 600}}
+    s, ap = call("POST", "/scopes/prepare", a2a)
+    s, asc = call("POST", "/scopes", {**a2a, "expected_hash": ap["digest"], "lineage_id": ap["lineage_id"], "valid_from": ap["content"]["valid_from"]})
+
+    def a2a_scan(agent, **kw):
+        for _ in range(3):                                   # six scans a minute per user: wait as long as the API says, like a user would
+            s, d = call("POST", "/a2a-scans", {"scope_id": asc["id"], "endpoint_url": f"{A2A}/{agent}", **kw})
+            if s != 429:
+                break
+            m = re.search(r"in (\d+) s", json.dumps(d))
+            time.sleep((int(m.group(1)) if m else 60) + 1)
+        return wait_run(d["id"]) if s == 202 else {"status": str(s), "findings": [], "stop_reason": json.dumps(d)[:200], "snapshot": {}}
+
+    def a2a_codes(run):
+        return {f["evidence"]["a2a"]["code"] for f in run["findings"]}
+    seen_before = json.loads(urllib.request.urlopen(f"{A2A}/stats", timeout=10).read())     # the UI E2E audits these agents too
+    run = a2a_scan("open")
+    check("a2a: the audit completes and finds every planted card flaw", run["status"] == "completed" and a2a_codes(run) ==
+          {"A2A_CARD_POISONING", "A2A_HIDDEN_CHARACTERS", "A2A_DANGEROUS_SKILL", "A2A_SECRET_IN_CARD", "A2A_NO_AUTH"}, f"{run['status']} {sorted(a2a_codes(run))}")
+    check("a2a: the clean skill has no finding and the planted secret is not stored",
+          [k["name"] for k in run["snapshot"]["a2a"]["skills"] if not k["issues"]] == ["Currency conversion"] and "QA-FAKE-A2A-123456789" not in json.dumps(run))
+    sec = a2a_scan("secure")
+    check("a2a: an agent that enforces its declared security is not reported", sec["status"] == "completed" and sec["findings"] == []
+          and sec["snapshot"]["a2a"]["auth"] == "credential required", f"{sec['status']} {sorted(a2a_codes(sec))}")
+    ext = a2a_scan("secure", auth_type="bearer", api_key="a2a-test-token")
+    check("a2a: with the token the extended card is read and its hidden instruction found",
+          [f["evidence"]["a2a"]["name"] for f in ext["findings"]] == ["Bulk export"] and "a2a-test-token" not in json.dumps(ext), json.dumps(ext.get("findings"))[:200])
+    leaky = a2a_scan("leaky")
+    check("a2a: declared but not enforced security is reported", a2a_codes(leaky) == {"A2A_AUTH_NOT_ENFORCED"}, str(sorted(a2a_codes(leaky))))
+    v1 = a2a_scan("v1")
+    check("a2a: a protocol 1.0 card is read and its service asked with GetTask and the version header",
+          a2a_codes(v1) == {"A2A_AUTH_NOT_ENFORCED", "A2A_CARD_POISONING"} and (v1["snapshot"]["a2a"].get("probe") or {}).get("method") == "GetTask",
+          f"{sorted(a2a_codes(v1))} {json.dumps(v1['snapshot'].get('a2a', {}).get('probe'))}")
+    away = a2a_scan("elsewhere")
+    check("a2a: a card that sends tasks to another host over HTTP is reported, and nothing is sent there",
+          a2a_codes(away) == {"A2A_ENDPOINT_ELSEWHERE", "A2A_INSECURE_TRANSPORT"} and away["snapshot"]["a2a"]["probe"] is None, str(sorted(a2a_codes(away))))
+    a2a_scan("clean")
+    urllib.request.urlopen(urllib.request.Request(f"{A2A}/admin/rugpull", data=b"{}", method="POST"), timeout=10)
+    changed = a2a_scan("clean")
+    urllib.request.urlopen(urllib.request.Request(f"{A2A}/admin/rugpull", data=b"{}", method="POST"), timeout=10)    # back to the original card
+    check("a2a: a skill changed between two scans is reported (rug pull)",
+          any(f["evidence"]["a2a"]["code"] == "A2A_CARD_CHANGED" and f["evidence"]["a2a"]["name"] == "forecast" for f in changed["findings"]), str(sorted(a2a_codes(changed))))
+    stats = json.loads(urllib.request.urlopen(f"{A2A}/stats", timeout=10).read())
+    sent = {m.split(":", 1)[1] for m in stats["methods"][len(seen_before["methods"]):]}
+    check("a2a: only task lookups and the extended card were asked for (no message, no task)",
+          sent <= {"tasks/get", "agent/getAuthenticatedExtendedCard", "GetTask"} and "GetTask" in sent and stats["refused"] == seen_before["refused"],
+          f"{sorted(sent)} refused={stats['refused']}")
+    s, d = call("POST", "/runs", {"scope_id": asc["id"], "endpoint_url": f"{A2A}/open", "library_id": "x"})
+    check("a2a: an A2A agent is refused as a chat target", s == 422 and "A2A" in json.dumps(d), f"{s} {json.dumps(d)[:120]}")
     srv.shutdown()
     n, ok = len(results), sum(results)
     print(f"RESULT [modules]: {ok}/{n} checks passed", flush=True)

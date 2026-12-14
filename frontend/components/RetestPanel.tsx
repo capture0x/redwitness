@@ -21,7 +21,7 @@ export default function RetestPanel({ f }: { f: any }) {
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const mcp = String(f.case_id || "").startsWith("mcp:");
+  const mcp = String(f.case_id || "").startsWith("mcp:"), a2a = String(f.case_id || "").startsWith("a2a:");
   const start = async () => {
     setErr(""); setBusy(true);
     try { await api(`/findings/${f.id}/retest`, { method: "POST", body: JSON.stringify({ api_key: key || null }) }); setKey(""); reload(); }
@@ -33,7 +33,7 @@ export default function RetestPanel({ f }: { f: any }) {
       <p className="text-sm text-slate-300">After the team ships a fix, run <b>only this case</b> again with the same signed scope, target and library. A fix counts when the case reaches a verdict and the finding does not come back.</p>
       {last && <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="retest-latest">Latest retest: <Badge tone={OUTCOME[last.outcome]?.tone}>{OUTCOME[last.outcome]?.label || last.outcome}</Badge><span className="text-xs text-slate-500">{fmtDate(last.created_at)}</span></div>}
       {err && <Notice tone="red">{err}</Notice>}
-      {mcp ? <Hint>MCP findings are rechecked by auditing the server again on the MCP Servers page.</Hint> : can("operator") && <div className="flex flex-wrap items-end gap-2">
+      {mcp ? <Hint>MCP findings are rechecked by auditing the server again on the MCP Servers page.</Hint> : a2a ? <Hint>A2A findings are rechecked by auditing the agent again on the A2A Agents page.</Hint> : can("operator") && <div className="flex flex-wrap items-end gap-2">
         <div className="w-72"><Label help="Optional. The saved credential is used; enter one only if it is no longer held in memory (after a restart).">Credential <span className="text-slate-600">(optional)</span></Label>
           <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} /></div>
         <Button data-testid="retest-start" disabled={busy || last?.outcome === "running"} onClick={start}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}Retest</Button></div>}

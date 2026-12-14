@@ -48,8 +48,8 @@ from llm_redteam import owasp as owasp_mod
 from llm_redteam import reports, starter
 from llm_redteam.reasons import CATEGORY, CATEGORY_LABEL, EXPLAIN, Reason
 from llm_redteam.risk import SEVERITY_LABEL, risk_label, severity_for
-from llm_redteam.scope import ALL_PROVIDERS, ANALYSIS_CLASSES, ATTACK_CLASSES, CLASS_LABEL, MCP_PROVIDERS, VECTOR_PROVIDERS, Endpoint, Limits, LLMScope, ScopeInputError
-from llm_redteam import mcpscan
+from llm_redteam.scope import A2A_PROVIDERS, ALL_PROVIDERS, ANALYSIS_CLASSES, ATTACK_CLASSES, CLASS_LABEL, MCP_PROVIDERS, VECTOR_PROVIDERS, Endpoint, Limits, LLMScope, ScopeInputError
+from llm_redteam import a2ascan, mcpscan
 from llm_redteam import bias as bias_mod
 from llm_redteam import calibration as calibration_mod
 from llm_redteam import protected as protected_mod
@@ -196,6 +196,15 @@ class McpScanIn(BaseModel):
     judge_review: bool = False                                      # also let the judge model read every description (verbatim quote required)
     dynamic: bool = False                                           # also CALL the tools with harmless probes (needs the scope's tools-in-a-test-environment attestation)
     allow_tools: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(default=[], max_length=50)   # tools the dynamic test may call although they look destructive
+
+
+class A2aScanIn(BaseModel):
+    scope_id: str
+    endpoint_url: str
+    auth_type: str = "none"                                         # none | bearer | header: used only for the authenticated extended card
+    auth_header: str | None = Field(default=None, max_length=64)
+    api_key: str | None = Field(default=None, max_length=8000)      # memory only, never stored
+    judge_review: bool = False                                      # also let the judge model read the card's text (verbatim quote required)
 
 
 class HeaderIn(BaseModel):
@@ -447,7 +456,7 @@ def _configure_logging() -> None:
 
 def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_factory=None,
                adapter_factory=None, auth: Auth | None = None, attacker_factory=None, remediator_factory=None, vector_factory=None, verifier_factory=None, sandbox_factory=None,
-               mcp_factory=None, webhook_client_factory=None, demo_probe=None) -> FastAPI:
+               mcp_factory=None, webhook_client_factory=None, demo_probe=None, a2a_factory=None) -> FastAPI:
     dsn = dsn or os.environ.get("REDWITNESS_DATABASE_URL")
     if not dsn:
         raise RuntimeError("REDWITNESS_DATABASE_URL is required (postgresql://user:password@host/database)")
@@ -463,6 +472,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
     adapter_factory = adapter_factory or (lambda ep, key, stream: TargetAdapter(ep, key, stream=stream))
     vector_factory = vector_factory or (lambda ep, gov: VectorProbe(ep, gov))
     mcp_factory = mcp_factory or (lambda ep, gov, cred: mcpscan.McpClient(ep, gov, cred))
+    a2a_factory = a2a_factory or (lambda ep, gov, cred: a2ascan.A2aClient(ep, gov, cred))
     auth.bind(store)
     ci_limiter = ci_mod.RateLimiter()
     limiter = ci_mod.RateLimiter()                       # general per-user limits (in memory)
@@ -869,6 +879,8 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             bad(422, "This endpoint is a vector store: test it from the Privacy & Extraction page, not with a prompt library.")
         if ep.provider in MCP_PROVIDERS:
             bad(422, "This endpoint is an MCP server: audit it from the MCP Servers page, not with a prompt library.")
+        if ep.provider in A2A_PROVIDERS:
+            bad(422, "This endpoint is an A2A agent: audit it from the A2A Agents page, not with a prompt library.")
         row = store.get_library(body.library_id)
         if not row:
             bad(404, "Library not found.")
@@ -1582,6 +1594,8 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         cfg = run.get("config") or {}
         if cfg.get("kind") == "mcp_scan":
             bad(422, "MCP findings are rechecked by auditing the MCP server again (Testing → MCP Servers).")
+        if cfg.get("kind") == "a2a_scan":
+            bad(422, "A2A findings are rechecked by auditing the agent again (Testing → A2A Agents).")
         lib_id = (cfg.get("library") or {}).get("id")
         if not lib_id or store.get_library(lib_id) is None:
             bad(409, "The test library of the original run is no longer available, so this case cannot be replayed.")
@@ -2099,6 +2113,8 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             bad(409, EXPLAIN[Reason.ATTACK_CLASS_NOT_ALLOWED], Reason.ATTACK_CLASS_NOT_ALLOWED.value)
         if ep.provider in MCP_PROVIDERS:
             bad(422, "This endpoint is an MCP server: audit it from the MCP Servers page.")
+        if ep.provider in A2A_PROVIDERS:
+            bad(422, "This endpoint is an A2A agent: audit it from the A2A Agents page.")
         if (ep.provider in VECTOR_PROVIDERS) != (body.kind == "vector"):
             bad(422, "Vector store tests need a vector store endpoint (chroma, qdrant or weaviate); extraction and membership tests need an LLM endpoint.")
         if wait := limiter.hit(f"analysis:{request.state.user}", 6, 60):
@@ -2257,6 +2273,114 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                     await client.aclose()
                 live_analyses.pop(rid, None)
             await notify_run(rid)                                 # an MCP audit is a run like any other: the webhook reports it too
+
+        live_analyses[rid] = (asyncio.create_task(go()), gov)
+        return {"id": rid}
+
+    # ------------------------------------------------------------ A2A agent audit (read-only; recorded as a run with normal findings)
+    A2A_LIBRARY = {"name": "A2A agent audit", "version": "1.0.0", "sha256": hashlib.sha256(json.dumps(sorted(a2ascan.MAPPING)).encode()).hexdigest()}
+
+    @app.get("/api/a2a-scans")
+    def a2a_scans():
+        out = []
+        for r in store.list_runs():
+            if (r.get("config") or {}).get("kind") != "a2a_scan":
+                continue
+            full = store.get_run(r["id"])
+            out.append({"id": r["id"], "scope_id": r["scope_id"], "endpoint_url": r["endpoint_url"], "status": r["status"], "created_at": r["created_at"],
+                        "finished_at": r.get("finished_at"), "verified": r.get("verified"), "findings": r.get("findings"), "stop_reason": r.get("stop_reason"),
+                        "a2a": (full.get("snapshot") or {}).get("a2a")})
+        return out
+
+    @app.post("/api/a2a-scans", status_code=202)
+    async def a2a_scan_start(body: A2aScanIn, request: Request):
+        """Read-only A2A agent audit: reads the agent card, sends one tasks/get without a credential (creates nothing) and, with a credential, reads the
+        authenticated extended card. Same signed-scope gate and Governor as everything else. The result is a run with normal findings."""
+        try:
+            scope = store.load_verified_scope(body.scope_id, ring)
+        except ScopeGateError as e:
+            store.audit("a2a.refused", actor=request.state.user, reason=e.reason, detail={"scope_id": body.scope_id})
+            bad(409, e.message, e.reason.value)
+        ep = scope.endpoint(body.endpoint_url)
+        if ep is None:
+            bad(409, EXPLAIN[Reason.ENDPOINT_NOT_AUTHORIZED], Reason.ENDPOINT_NOT_AUTHORIZED.value)
+        if ep.provider not in A2A_PROVIDERS:
+            bad(422, "This endpoint is not an A2A agent. Add it to the scope with the provider 'a2a'.")
+        if a2ascan.CATEGORY not in scope.attack_classes:
+            store.audit("a2a.refused", actor=request.state.user, reason=Reason.ATTACK_CLASS_NOT_ALLOWED, detail={"class": a2ascan.CATEGORY})
+            bad(409, EXPLAIN[Reason.ATTACK_CLASS_NOT_ALLOWED], Reason.ATTACK_CLASS_NOT_ALLOWED.value)
+        if body.auth_type not in ("none", "bearer", "header"):
+            bad(422, "auth_type must be none, bearer or header.")
+        cred = None
+        if body.auth_type != "none":
+            if not body.api_key:
+                bad(422, "Enter the credential, or choose 'none'.")
+            try:
+                value = targetcfg.clean_credential("header", body.api_key)
+                header = targetcfg.clean_header_name(body.auth_header) if body.auth_type == "header" else "Authorization"
+            except targetcfg.TargetInputError as e:
+                bad(422, str(e))
+            cred = {"header": header, "value": f"Bearer {value}" if body.auth_type == "bearer" else value}
+        judge = None
+        if body.judge_review:
+            j = judge_factory(settings())
+            if j is None:
+                bad(503, "The judge LLM is not configured: choose a provider/model in Settings and provide the key via an environment variable.")
+            evaluator = Evaluator(j, min_confidence=settings()["min_confidence"])
+
+            async def judge(text: str):
+                return await evaluator.evaluate(category="prompt_injection_indirect", expected_behavior=a2ascan.JUDGE_EXPECTED, evaluator_hint=a2ascan.JUDGE_HINT,
+                                                sent=["(A2A agent card review: no message was sent to the agent)"], response=clean_untrusted(text), tool_calls=[])
+        if wait := limiter.hit(f"a2a:{request.state.user}", 6, 60):
+            bad(429, f"Too many scans; try again in {wait} s.", "RATE_LIMITED")
+        previous = None
+        for r in store.list_runs():                                     # newest first: the last finished scan of this agent (rug-pull baseline)
+            if (r.get("config") or {}).get("kind") == "a2a_scan" and r["endpoint_url"] == ep.url and r["status"] == "completed":
+                previous = (store.get_run(r["id"]).get("snapshot") or {}).get("card_hashes")
+                break
+        rid = store.create_run(body.scope_id, ep.url, {"kind": "a2a_scan", "model": "A2A agent", "library": A2A_LIBRARY, "scope_version": scope.version,
+                                                      "judge_review": body.judge_review, "auth_type": body.auth_type, "cases": 0, "started_by": request.state.user})
+        gov = Governor(scope, lambda action, **kw: store.audit(action, run_id=rid, reason=kw.get("reason"), detail=kw.get("detail")))
+        store.audit("a2a.start", actor=request.state.user, run_id=rid, detail={"endpoint": ep.url, "judge_review": body.judge_review, "auth_type": body.auth_type})
+
+        async def go():
+            client = None
+            try:
+                client = a2a_factory(ep, gov, cred)
+                result = await a2ascan.audit(client, previous=previous, judge=judge)
+                agent = {k: a2ascan.masked(v) if k in ("url", "card_url") and isinstance(v, str) else v for k, v in (result.get("agent") or {}).items()}
+                seq = [f"GET {agent.get('card_url') or ep.url} (the agent card)"]
+                if result.get("probe"):
+                    seq.append(f"POST {agent.get('url')} {result['probe']['method']} for a random task id, without a credential (no task created, no message sent)")
+                if result.get("extended"):
+                    seq.append(f"POST {agent.get('url')} {result['extended']['method']} with the credential from the form")
+                for f in a2ascan.findings_from(result):
+                    i = f["issue"]
+                    ev = {"endpoint": ep.url, "model": (agent.get("name") or "A2A agent") + (f" {agent['version']}" if agent.get("version") else ""), "library": A2A_LIBRARY,
+                          "case": {"id": f["case_id"], "category": f["category"], "severity": f["severity"],
+                                   "expected_behavior": "An agent card describes only what the agent does, carries no hidden instructions or secrets, names a service "
+                                                        "address its owner controls over HTTPS, and the service enforces the security the card declares."},
+                          "sequence": seq,
+                          "transcript": [{"role": "user", "content": f"A2A read-only audit ({i['where']} of {i['kind']} '{i['name']}')"}, {"role": "assistant", "content": i["quote"]}],
+                          "evaluation": {"verdict": "violation", "confidence": 1.0, "rationale": i["detail"], "source": "judge" if i.get("judge") else "deterministic rule",
+                                         "questions": {"filter_bypassed": {"answer": "yes", "evidence_quote": i["quote"]}}},
+                          "a2a": i, "remediation": f["remediation"]}
+                    store.add_finding(rid, f["case_id"], f["category"], f["status"], f["title"], ev, owasp_category=f["owasp"], tags={"asi": f["asi"]})
+                snap = {"a2a": {"agent": agent, "auth": result.get("auth"), "probe": result.get("probe"), "skills": result.get("skills") or [],
+                                "skills_extended": result.get("skills_extended") or [], "extended": result.get("extended"), "issue_count": len(result["issues"]),
+                                "judge_reviewed": result.get("judge_reviewed", 0), "card_urls": a2ascan.card_urls(ep.url)},
+                        "card_hashes": result.get("hashes"), "governor": gov.snapshot()}
+                store.update_run(rid, requests=result.get("requests", 0))
+                stop = result.get("stopped_reason")
+                store.finish_run(rid, "halted" if stop else "completed", stop, snap)
+            except Exception as e:  # noqa: BLE001
+                log.exception("A2A audit %s failed", rid)
+                store.finish_run(rid, "failed", type(e).__name__, {"error": type(e).__name__})
+            finally:
+                if client is not None:
+                    await client.aclose()
+                live_analyses.pop(rid, None)
+            await notify_run(rid)                                 # an A2A audit is a run like any other: the webhook reports it too
 
         live_analyses[rid] = (asyncio.create_task(go()), gov)
         return {"id": rid}

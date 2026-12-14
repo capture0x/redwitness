@@ -11,6 +11,7 @@ const OUT = process.env.OUT || "./e2e-out";
 const MODE = process.env.MODE || "mock";
 const MOCK = process.env.MOCK || "http://127.0.0.1:9100";
 const MCP = process.env.MCP || "http://127.0.0.1:9400";
+const A2A = process.env.A2A || "http://127.0.0.1:9450";
 const ADMIN_PW = process.env.ADMIN_PW;
 const LIB = process.env.LIB;
 const results = [];
@@ -421,6 +422,11 @@ async function runOwaspSection() {
   await page.goto(BASE + "/mcp"); await sleep(1200); await shot("31c-mcp-page");
   check("the MCP page explains how to authorize a server when no scope covers one",
     (await page.getByTestId("mcp-no-scope").count()) === 1 && (await page.locator("main").innerText()).includes("never calls a tool"));
+  // --- A2A Agents page (the audit itself runs below and in the module E2E)
+  check("the sidebar has the A2A Agents page", (await page.locator("nav a[href='/a2a']").count()) === 1);
+  await page.goto(BASE + "/a2a"); await sleep(1200); await shot("31d-a2a-page");
+  check("the A2A page explains how to authorize an agent when no scope covers one, and that no message is sent",
+    (await page.getByTestId("a2a-no-scope").count()) === 1 && (await page.getByTestId("a2a-empty").count()) === 1 && (await page.locator("main").innerText()).includes("never sends a message"));
   await logout();
 
   // --- Compliance suite: benchmark import (UI), AISVS/benchmark-filtered run, dashboards, badges
@@ -952,6 +958,26 @@ async function controlsBlock() {
   check("mcp: the dynamic test from the form calls the tools, skips the destructive one and finds the simulated flaws",
     dyn?.status === "completed" && /Dynamic test: \d+ call\(s\); not called: /.test(sum) && (dyn?.verified || 0) >= 6 && (await page.getByTestId("mcp-tools").first().isVisible()), `${dyn?.status} ${dyn?.verified} | ${sum.slice(0, 160)}`);
   await shot("54-mcp-dynamic");
+
+  // 6b. A2A Agents form: bearer credential, the extended card is read, the skills table shows the planted skill
+  const a2aBody = { name: "UI A2A agents", client: "Local Sandbox", authorized_by: "QA", authorization_doc_sha256: "79".repeat(32), valid_days: 7,
+    endpoints: [{ url: `${A2A}/secure`, provider: "a2a", model: "", local: true }], attack_classes: ["a2a_agent_audit"], limits: { max_requests: 100, max_requests_per_minute: 600 } };
+  const a2aPrep = (await api("POST", "/scopes/prepare", a2aBody)).json;
+  const a2aScope = (await api("POST", "/scopes", { ...a2aBody, expected_hash: a2aPrep.digest, lineage_id: a2aPrep.lineage_id, valid_from: a2aPrep.content.valid_from })).json;
+  await page.goto(BASE + "/a2a"); await sleep(1500);
+  check("a2a: the form offers the signed scope and its agent", !!a2aScope.id && await page.getByTestId("a2a-form").isVisible()
+    && (await page.getByTestId("a2a-endpoint").inputValue()) === `${A2A}/secure`);
+  await page.getByTestId("a2a-auth").selectOption("bearer"); await page.getByTestId("a2a-secret").fill("a2a-test-token"); await page.getByTestId("a2a-start").click();
+  let a2aRun = null; for (let i = 0; i < 60 && !a2aRun; i++) { a2aRun = (await api("GET", "/a2a-scans")).json.find((m) => m.endpoint_url === `${A2A}/secure` && m.status !== "running"); if (!a2aRun) await sleep(1000); }
+  check("a2a: the bearer token from the form reads the authenticated extended card and finds its hidden instruction",
+    a2aRun?.status === "completed" && a2aRun?.a2a?.extended?.read === true && a2aRun?.verified === 1 && a2aRun?.a2a?.auth === "credential required", JSON.stringify({ st: a2aRun?.status, v: a2aRun?.verified, ext: a2aRun?.a2a?.extended, auth: a2aRun?.a2a?.auth }));
+  await page.reload(); await sleep(1500);
+  await page.locator("[data-testid=a2a-scan]", { hasText: `${A2A}/secure` }).first().locator("button.font-medium").click(); await sleep(600);
+  const a2aTable = await page.getByTestId("a2a-skills").first().innerText().catch(() => "");
+  check("a2a: the skills table lists the extended-card skill with its check", a2aTable.includes("Bulk export") && a2aTable.includes("extended card only") && a2aTable.includes("hidden instructions"), a2aTable.slice(0, 200));
+  await shot("55-a2a-audit");
+  await page.goto(BASE + `/runs/${a2aRun?.id}`); await sleep(1500);
+  check("a2a: the audit opens as a normal run with its finding", (await page.locator("main").innerText()).includes("A2A agent audit"));
 
   // 7. Finding card: False positive, Attack tree and Fix (the remediation model) tabs
   await api("PUT", "/settings", { remediator_provider: "openai_compat", remediator_url: `${MOCK}/remediator/v1/chat/completions`, remediator_model: "mock-remediator" });

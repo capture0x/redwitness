@@ -1,6 +1,9 @@
 // Why a form has no signed scope to offer: says when the scopes exist but none can be used (expired, revoked, replaced), instead of "No signed scope".
 // Self-contained (no imports) so e2e/scopes.test.mjs can load it.
 
+// Endpoints that are not chat targets: vector stores, MCP servers and A2A agents are audited from their own pages, never sent prompts.
+export const NOT_CHAT = ["chroma", "qdrant", "weaviate", "mcp", "a2a"];
+
 const when = (v: string) => new Date(v).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
 export function noUsableScope(scopes: any[] | null | undefined): string {

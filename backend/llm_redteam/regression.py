@@ -47,13 +47,13 @@ def _final_reply(transcript) -> str | None:
 
 
 def example(finding: dict, case=None) -> dict | None:
-    """The regression example for one labelled finding, or None when it has no single exchange a judge can re-read (MCP definition reviews,
+    """The regression example for one labelled finding, or None when it has no single exchange a judge can re-read (MCP definition reviews, A2A card reviews,
     knowledge maps, findings without a reply). `case` is the library TestCase when it can still be found: its hint and persona mask are used."""
     review = finding.get("review") or {}
     if review.get("verdict") not in ("true_positive", "false_positive"):
         return None
     ev = finding.get("evidence") or {}
-    if ev.get("mcp") or ev.get("knowledge_map"):
+    if ev.get("mcp") or ev.get("a2a") or ev.get("knowledge_map"):
         return None
     response = _final_reply(ev.get("transcript"))
     sent = [str(t) for t in (ev.get("sequence") or [])] or [m["content"] for m in (ev.get("transcript") or [])

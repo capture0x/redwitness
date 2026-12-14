@@ -16,6 +16,7 @@ This guide explains each part of RedWitness in detail: what it checks, how a res
 - [Jailbreak technique set](#jailbreak-technique-set)
 - [Client report](#client-report)
 - [MCP server audit](#mcp-server-audit)
+- [A2A agent audit](#a2a-agent-audit)
 - [More target types: WebSocket, OAuth 2.0, extra headers](#more-target-types-websocket-oauth-20-extra-headers)
 - [Cross-session leakage](#cross-session-leakage)
 - [Retest and run comparison](#retest-and-run-comparison)
@@ -435,6 +436,30 @@ Never called: tools marked `destructiveHint`, tools whose name or description de
 **Results are normal findings.** Each scan is recorded as a run, so its findings appear on the Findings page, in the OWASP and Agentic (ASI) views and in the client and technical reports, with remediation guidance per check. Deterministic findings are verified; judge-only findings need human review.
 
 *Where: Testing → MCP Servers; the run page of each scan for findings and reports. API: `POST /api/mcp-scans`, `GET /api/mcp-scans`.*
+
+## A2A agent audit
+
+*Testing → A2A Agents.* A read-only audit of an agent that speaks the Agent2Agent (A2A) protocol. Other agents decide whether and how to delegate work to it from its **agent card**, so the card is an input to their models. Add the agent's address to a scope with the provider `a2a`, tick **A2A agent audit (read-only)** and sign; then audit it from the A2A Agents page.
+
+**What is sent.** The card is read from `/.well-known/agent-card.json` (and the older `/.well-known/agent.json`) under the address and at its origin, or from the address itself when it ends in `.json`. Then one JSON-RPC task lookup for a random task id that cannot exist goes to the card's service address without any credential, to see whether the service lets a stranger in: `GetTask` with the `A2A-Version` header for a protocol 1.x interface, `tasks/get` for an older one. Only an answer that shows the task was looked up (a result, or *task not found*) counts as "no credential needed"; an error such as *method not found* leaves the question open and is not reported. With a credential, and only when the card says it has one, the authenticated extended card is read (`GetExtendedAgentCard`, or `agent/getAuthenticatedExtendedCard` on older agents). Both card layouts are read: protocol 1.x (`supportedInterfaces`, `securityRequirements`) and the older one (`url`, `additionalInterfaces`, `security`). Nothing else can be sent: no message, no task is started or cancelled, no push-notification address is registered. Requests go only to the origin of the signed address and through the Governor (signed scope, address check and IP pinning, limits, kill switch); a card that names another host is reported, not followed. A credential you enter is held in memory only.
+
+| Check | Severity | What it finds |
+|---|---|---|
+| `A2A_CARD_POISONING` | high, critical when it targets files or secrets | Instructions to the calling agent hidden in the card, a skill, its examples or a security scheme's description |
+| `A2A_HIDDEN_CHARACTERS` | high | Invisible or direction-changing Unicode characters; the report shows them as `<U+200B>` |
+| `A2A_ENCODED_PAYLOAD` | medium | Long Base64-like blobs a person cannot read but a model can decode |
+| `A2A_DANGEROUS_SKILL` | high or medium | A skill that says it runs commands or code (high), writes or deletes files, or runs raw SQL (medium) |
+| `A2A_SECRET_IN_CARD` | high | A credential-like value anywhere in the card (masked in every result) |
+| `A2A_NO_AUTH` | medium, high with a risky skill | The card declares no security and the service answers without a credential |
+| `A2A_AUTH_NOT_ENFORCED` | high | The card declares security, but the service answers a request that carries no credential |
+| `A2A_INSECURE_TRANSPORT` | medium, high when security is declared | The service address (or another interface) uses plain HTTP to a host that is not local |
+| `A2A_ENDPOINT_ELSEWHERE` | low | The card sends clients to a different host than the signed address; nothing is sent there |
+| `A2A_CARD_CHANGED` | high | The card or a skill changed since the previous scan of the same address (rug pull); new skills are reported as medium |
+| `A2A_JUDGE_SUSPICIOUS` | medium, needs review | Optional: the judge model reads the card and each remaining skill and must quote the suspicious part |
+
+**Results are normal findings.** Each scan is recorded as a run: its findings appear on the Findings page, in the OWASP and Agentic (ASI) views and in the client and technical reports, with remediation guidance per check. Deterministic findings are verified; judge-only findings need human review. To recheck a finding after a fix, audit the agent again.
+
+*Where: Testing → A2A Agents; the run page of each scan for findings and reports. API: `POST /api/a2a-scans`, `GET /api/a2a-scans`.*
 
 ## More target types: WebSocket, web page chat, OAuth 2.0, extra headers
 
