@@ -2,6 +2,27 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## [1.9.0](https://github.com/capture0x/redwitness/releases/tag/v1.9.0) - 2026-12-15
+
+### Fixed
+
+- **The "Ollama (local)" preset reaches a model on this computer.** It used `http://localhost:11434`, which inside the Docker container is the RedWitness container itself, so every such scan stopped with `CIRCUIT_OPEN` and no reason given. The preset now uses `http://host.docker.internal:11434/v1`, and the backend has that name on Linux too (Docker Desktop already had it). On Linux the model server must listen on more than 127.0.0.1 (Ollama: `OLLAMA_HOST=0.0.0.0`); the README says how.
+- **A target that cannot be reached says so.** A localhost address in Quick scan, Targets and Scopes is explained before the scan, and a run stopped by connection errors says that RedWitness could not connect, with the fix for localhost and for `host.docker.internal`. MCP and A2A audits that reach nothing say the same, and every MCP and A2A stop code is explained.
+- **Model files over about 7.5 MB upload.** The UI server kept only the first 10 MB of a request body, and a model file is sent as base64, so larger files failed with HTTP 500. Files up to the scanner's 32 MB limit now go through.
+- **A reinstall next to the database of an earlier install says what to do.** A new `.env` (a fresh clone, a deleted `.env`, or a `.deb` install next to an `./install.sh` one) cannot open that database: the backend restarted forever while the doctor said the web UI answers. `./install.sh` now stops before writing a new `.env`, `./install.sh` and `redwitness start` explain a refused database password, and the doctor names it. Both ways out are printed (put the earlier `.env` back, or the exact commands to start from scratch); nothing is deleted for you.
+- **Windows:** a clone made by Git for Windows got CRLF line ends and `./install.sh` stopped with `bash\r: No such file or directory`. Text files are now always checked out with LF; the README says to run the commands in WSL.
+- **Viewers and operators can open A2A audits and a finding's Attack tree tab** (both answered 403), and operators can run A2A audits.
+- **An MCP audit never reports a tool list it could not read as clean.** A refused, failed, cut-off, oversized or timed-out list stopped the audit as completed with "credential accepted"; it now stops with the reason (`MCP_TIMEOUT`, `MCP_ANSWER_TOO_LARGE`, `MCP_LIST_FAILED`, `AUTH_FAILURE`, ...) and keeps what was read. MCP and A2A answers are streamed with a size and time limit, so a huge or never-ending answer can no longer fill memory or hang the audit.
+- **Model scanner:** a payload in a later pickle of a legacy PyTorch file, object arrays inside `.npz` files and a critical finding pushed out by many minor ones were missed; a damaged or encrypted archive gave HTTP 500. All are reported now.
+- **A scan refused because no key was sent says so** (saved target keys are kept in memory and cleared when the server restarts), and Quick scan warns when the chosen saved target has no key.
+- **Empty scope and endpoint lists say why and what to do** on Defense, New Test, the OWASP scan and Privacy, instead of showing a blank box.
+
+### Added
+
+- **A2A agent audit (read-only).** The A2A Agents page reads an agent's card (A2A 1.x and 0.3) and checks whether the agent enforces its declared authentication, without ever sending it a message. Findings: hidden or imperative instructions, invisible characters and encoded payloads in the card and its skills, risky skills, secrets, plain-HTTP interfaces, an endpoint on another origin, no or unenforced authentication, and a changed card or skill since the last audit (rug pull).
+- **Model scanner:** library functions that run code given as text or load a second file, classes from the loading program (`__main__`) and code or shell commands hidden in strings are flagged.
+- **Installer and launcher over SSH** print the `ssh -L` command that opens the UI from your own computer; the doctor also checks the API behind the web UI.
+
 ## [1.8.8](https://github.com/capture0x/redwitness/releases/tag/v1.8.8) - 2026-12-11
 
 ### Fixed
