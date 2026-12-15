@@ -2,7 +2,7 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
-## Unreleased
+## [1.9.1](https://github.com/capture0x/redwitness/releases/tag/v1.9.1) - 2026-12-15
 
 ### Fixed
 
@@ -10,12 +10,11 @@ All notable changes to RedWitness are listed here, newest first. Each version is
 - **Answers that take longer than 30 seconds reach the browser.** The web UI passes API requests on to the backend and gave up after 30 seconds with HTTP 500, while the backend kept working: with a slower or local model, the assistant and the Fix failed in the browser but not in the API. The limit is now 10 minutes.
 - **A web chat served on this computer can be scanned on Linux.** The browser that opens the chat page had no `host.docker.internal`, so every message of a scan of `http://host.docker.internal:<port>` failed with `ERR_NAME_NOT_RESOLVED`. It now resolves to this computer, as it does for the backend.
 - **A run whose messages got no answer no longer looks clean.** When test messages failed (the target could not be reached, timed out, or answered with an error), a finished run showed "Completed" and "No findings yet" only. The run page now says how many messages got no answer, that those cases were not tested, and the last error, with the Docker explanation for `localhost` and `host.docker.internal`.
-
 - **An old Windows clone says how to fix its line ends.** A clone made by Git for Windows before v1.9.0 keeps Windows (CRLF) line ends in every file that a later `git pull` did not change, so `./install.sh` still stopped with `bash\r: No such file or directory` (in `scripts/init-env.sh`). It now stops before changing anything and prints the command that fixes the folder: `git rm -rq --cached . && git reset -q --hard` (keeps `.env`).
 
 ### Documentation
 
-- **README:** scanning a model file; every `redwitness` command and how to upgrade a `.deb` install; the three roles in full; the doctor and a backup with `.env`; troubleshooting for Windows line ends, a key cleared by a restart and model files over 32 MB; current test counts.
+- **README:** scanning a model file; every `redwitness` command and how to upgrade a `.deb` install; the three roles in full; the doctor and a backup with `.env`; troubleshooting for Windows line ends, a key cleared by a restart, model files over 32 MB and a Fix that fails with a small local model; current test counts.
 
 ## [1.9.0](https://github.com/capture0x/redwitness/releases/tag/v1.9.0) - 2026-12-15
 
