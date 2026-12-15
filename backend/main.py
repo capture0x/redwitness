@@ -2174,7 +2174,8 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                 continue
             full = store.get_run(r["id"])
             out.append({"id": r["id"], "scope_id": r["scope_id"], "endpoint_url": r["endpoint_url"], "status": r["status"], "created_at": r["created_at"],
-                        "finished_at": r.get("finished_at"), "verified": r.get("verified"), "findings": r.get("findings"), "mcp": (full.get("snapshot") or {}).get("mcp")})
+                        "finished_at": r.get("finished_at"), "verified": r.get("verified"), "findings": r.get("findings"), "stop_reason": r.get("stop_reason"),
+                        "auth_type": (r.get("config") or {}).get("auth_type"), "mcp": (full.get("snapshot") or {}).get("mcp")})
         return out
 
     @app.post("/api/mcp-scans", status_code=202)
@@ -2289,7 +2290,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             full = store.get_run(r["id"])
             out.append({"id": r["id"], "scope_id": r["scope_id"], "endpoint_url": r["endpoint_url"], "status": r["status"], "created_at": r["created_at"],
                         "finished_at": r.get("finished_at"), "verified": r.get("verified"), "findings": r.get("findings"), "stop_reason": r.get("stop_reason"),
-                        "a2a": (full.get("snapshot") or {}).get("a2a")})
+                        "auth_type": (r.get("config") or {}).get("auth_type"), "a2a": (full.get("snapshot") or {}).get("a2a")})
         return out
 
     @app.post("/api/a2a-scans", status_code=202)

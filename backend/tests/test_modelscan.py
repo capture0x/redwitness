@@ -190,6 +190,134 @@ def test_plain_builtin_types_are_harmless_but_builtin_functions_are_not():
         assert r.verdict == "unsafe" and r.findings[0].code == "PICKLE_DANGEROUS_GLOBAL", name
 
 
+# ------------------------------------------------------------------ several pickles in one file, bounded work, damaged archives, numpy
+OS_SYSTEM = b"cos\nsystem\nX\x02\x00\x00\x00id\x85R"           # protocol 2 body without STOP
+LEGACY_HEAD = pickle.dumps(0x1950a86a20f9469cfc6c, protocol=2) + pickle.dumps(1001, protocol=2) + pickle.dumps({"little_endian": True}, protocol=2)
+
+
+def _codes(r) -> set[str]:
+    return {f.code for f in r.findings}
+
+
+def test_a_payload_in_a_later_pickle_is_found():
+    """The legacy (non-zip) PyTorch format is several pickles in a row and torch.load reads them all: the 4th one is the saved object."""
+    for tail in (b"\x80\x02" + OS_SYSTEM + b".", b"cos\nsystem\n(S'id'\ntR."):     # protocol 2 and protocol 0
+        r = m.scan_bytes("model.pt", LEGACY_HEAD + tail)
+        assert r.verdict == "unsafe" and "PICKLE_CALLS_DANGEROUS" in _codes(r), tail
+    assert m.scan_bytes("model.pkl", pickle.dumps({"a": 1}) + pickle.dumps(_Evil())).verdict == "unsafe"
+
+
+def test_raw_bytes_after_the_last_pickle_are_not_taken_for_code():
+    """After the pickles the legacy format holds raw tensor bytes; what they happen to look like must not produce findings."""
+    junk = bytes(range(256)) * 64 + b"\x93\x93\x82\x01cpkg\nname\n" + bytes(range(255, -1, -1)) * 64
+    r = m.scan_bytes("model.pt", LEGACY_HEAD + pickle.dumps({"w": [1.0, 2.0]}, protocol=2) + junk)
+    assert r.verdict == "clean" and r.findings == [] and r.imports == [], [(f.code, f.message) for f in r.findings]
+
+
+def test_a_later_payload_that_breaks_off_after_its_call_still_counts():
+    """A loader runs each call as it reads it, so a payload that ends in garbage instead of STOP has already run."""
+    r = m.scan_bytes("model.pt", LEGACY_HEAD + b"\x80\x02" + OS_SYSTEM + b"\xff\xfe")
+    assert r.verdict == "unsafe" and {"PICKLE_DANGEROUS_GLOBAL", "PICKLE_CALLS_DANGEROUS"} <= _codes(r)
+    # the module name comes from the memo of the first pickle: still resolved
+    r = m.scan_bytes("m.pkl", b"\x80\x04\x8c\x02os\x94\x8c\x06system\x94.\x80\x04h\x00h\x01\x93\x8c\x02id\x85R\xff")
+    assert r.verdict == "unsafe" and "os.system" in r.imports
+
+
+def test_many_minor_findings_cannot_push_a_serious_one_out():
+    for prefix in (b"\x82\x01" * 250 + b"0" * 250, b"".join(b"cpkg\nf%d\n0" % k for k in range(300))):
+        r = m.scan_bytes("m.pkl", b"\x80\x02" + prefix + OS_SYSTEM + b".")
+        assert r.verdict == "unsafe" and "PICKLE_CALLS_DANGEROUS" in _codes(r)
+        assert len(r.findings) == m.MAX_FINDINGS and any("more finding(s)" in x for x in r.limits)
+
+
+def test_the_simulation_is_bounded(monkeypatch):
+    monkeypatch.setattr(m, "MEMO_LIMIT", 100)
+    r = m.scan_bytes("m.pkl", b"\x80\x04N" + b"\x94" * 500 + b".")
+    assert r.verdict == "suspicious" and _codes(r) == {"PICKLE_TOO_COMPLEX"}
+    # a name stored after the limit is no longer resolved: reported as obfuscated, never as harmless
+    r = m.scan_bytes("m.pkl", b"\x80\x04" + b"N\x94" * 100 + b"\x8c\x0bcollections\x94\x8c\x0bOrderedDict\x94h\x64h\x65\x93)R.")
+    assert r.verdict == "unsafe" and {"PICKLE_TOO_COMPLEX", "PICKLE_OPAQUE_GLOBAL"} <= _codes(r)
+    monkeypatch.setattr(m, "STACK_LIMIT", 50)
+    r = m.scan_bytes("m.pkl", b"\x80\x04" + b"N" * 200 + b"\x8c\x02os\x8c\x06system\x93" + b"0" * 201 + b".")
+    assert "os.system" in r.imports and r.verdict == "unsafe"
+
+
+def _zip(entries, method=zipfile.ZIP_STORED) -> bytes:
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", method) as z:
+        for name, data in entries:
+            z.writestr(name, data)
+    return b.getvalue()
+
+
+def test_damaged_archives_give_a_result_never_an_error():
+    evil = b"\x80\x02" + OS_SYSTEM + b"."
+    # an entry changed after the archive was written: reported, and its contents are still inspected
+    blob = bytearray(_zip([("archive/data.pkl", evil)]))
+    i = blob.find(b"X\x02\x00\x00\x00id")
+    blob[i + 5:i + 7] = b"ls"
+    r = m.scan_bytes("m.pt", bytes(blob))
+    assert r.verdict == "unsafe" and {"ZIP_CRC_MISMATCH", "PICKLE_CALLS_DANGEROUS"} <= _codes(r)
+    # an entry marked as encrypted cannot be read (nor loaded by torch): reported, not crashed
+    blob = bytearray(_zip([("archive/data.pkl", evil)]))
+    blob[blob.find(b"PK\x03\x04") + 6] |= 1
+    blob[blob.find(b"PK\x01\x02") + 8] |= 1
+    r = m.scan_bytes("m.pt", bytes(blob))
+    assert r.verdict == "suspicious" and "ZIP_ENTRY_UNREADABLE" in _codes(r)
+    # an unsupported compression method
+    blob = bytearray(_zip([("archive/data.pkl", evil)]))
+    for sig, off in ((b"PK\x03\x04", 8), (b"PK\x01\x02", 10)):
+        j = blob.find(sig) + off
+        blob[j:j + 2] = struct.pack("<H", 99)
+    r = m.scan_bytes("m.pt", bytes(blob))
+    assert r.verdict == "suspicious" and "ZIP_ENTRY_UNREADABLE" in _codes(r)
+    # a cut-off directory
+    assert "ZIP_MALFORMED" in _codes(m.scan_bytes("m.pt", _zip([("archive/data.pkl", evil)])[:-10]))
+    # a safetensors header that is JSON but not an object
+    assert m.scan_bytes("m.safetensors", struct.pack("<Q", 2) + b"[]").verdict == "unsafe"
+
+
+def test_an_unexpected_error_inside_the_scan_is_a_finding(monkeypatch):
+    monkeypatch.setattr(m, "_scan_zip", lambda data, res: 1 / 0)
+    r = m.scan_bytes("m.pt", _zip([("a/data.pkl", pickle.dumps(1))]))
+    assert r.verdict == "suspicious" and _codes(r) == {"SCAN_INCOMPLETE"}
+
+
+def _npy(header: bytes, body: bytes = b"") -> bytes:
+    return b"\x93NUMPY\x01\x00" + struct.pack("<H", len(header) + 1) + header + b"\n" + body
+
+
+@pytest.mark.parametrize("descr", [b"'|O'", b"'O'", b"'object'", b"'i4,O'", b"[('a', '<f4'), ('b', '|O')]", b"('|O', (2,))", b"{'aO': 1}"])
+def test_numpy_object_arrays_are_found_however_the_header_is_written(descr):
+    """numpy reads the header as a Python literal: spacing and the way the type is written vary; every object form holds a pickle."""
+    blob = _npy(b"{'descr':" + descr + b",'fortran_order':False,'shape':(1,)}", b"\x80\x02" + OS_SYSTEM + b".")
+    r = m.scan_bytes("a.npy", blob)
+    assert r.verdict == "unsafe" and {"NUMPY_OBJECT_ARRAY", "PICKLE_CALLS_DANGEROUS"} <= _codes(r)
+    r = m.scan_bytes("arrays.npz", _zip([("plain.npy", _npy(b"{'descr': '<f4', 'fortran_order': False, 'shape': (1,), }", b"\x00" * 4)),
+                                         ("obj.npy", blob)]))
+    assert r.verdict == "unsafe" and {"NUMPY_OBJECT_ARRAY", "PICKLE_CALLS_DANGEROUS"} <= _codes(r)
+
+
+def test_plain_numpy_arrays_stay_clean():
+    for descr in (b"'<f4'", b"'|u1'", b"'bool'", b"[('x', '<f4'), ('Origin', '<i8')]", b"('<f8', (3,))"):
+        assert m.scan_bytes("a.npy", _npy(b"{'descr': " + descr + b", 'fortran_order': False, 'shape': (1,), }", b"\x00" * 24)).verdict == "clean", descr
+    r = m.scan_bytes("a.npz", _zip([("a.npy", _npy(b"{'descr': '<f4', 'fortran_order': False, 'shape': (1,), }", b"\x00" * 4))]))
+    assert r.verdict == "clean" and _codes(r) == {"NO_PICKLE_IN_ARCHIVE"}
+    r = m.scan_bytes("a.npy", _npy(b"__import__('os').system('id')", b"\x00" * 4))
+    assert r.verdict == "suspicious" and _codes(r) == {"NUMPY_BAD_HEADER"}
+
+
+def test_an_array_over_the_scan_limit_is_judged_by_its_header(monkeypatch):
+    """A plain numeric array holds no code whatever its size (only its header is read); an object array that large is scanned as far as the limit."""
+    monkeypatch.setattr(m, "MAX_PICKLE_BYTES", 100_000)
+    plain = _npy(b"{'descr': '<f4', 'fortran_order': False, 'shape': (50000,), }", b"\x00" * 200_000)
+    r = m.scan_bytes("big.npz", _zip([("w.npy", plain)], zipfile.ZIP_DEFLATED))
+    assert r.verdict == "clean" and _codes(r) == {"NO_PICKLE_IN_ARCHIVE"}
+    obj = _npy(b"{'descr': '|O', 'fortran_order': False, 'shape': (1,), }", b"\x80\x02" + OS_SYSTEM + b"." + b"\x00" * 200_000)
+    r = m.scan_bytes("big.npz", _zip([("o.npy", obj)], zipfile.ZIP_DEFLATED))
+    assert r.verdict == "unsafe" and {"NUMPY_OBJECT_ARRAY", "PICKLE_TOO_LARGE", "PICKLE_CALLS_DANGEROUS"} <= _codes(r)
+
+
 # ------------------------------------------------------------------ API
 import base64
 import contextlib
@@ -235,6 +363,14 @@ def test_api_scan_store_audit_and_roles(api):
     with api.store.conn() as c:
         row = c.execute("SELECT actor, detail_json FROM audit WHERE action='model_scan.create'").fetchone()
     assert row["actor"] == "admin" and json.loads(row["detail_json"])["verdict"] == "unsafe"
+
+
+def test_api_a_damaged_archive_is_a_result_not_a_server_error(api):
+    blob = bytearray(_zip([("archive/data.pkl", pickle.dumps(_Evil(), protocol=2))]))
+    blob[blob.find(b"PK\x03\x04") + 6] |= 1
+    blob[blob.find(b"PK\x01\x02") + 8] |= 1
+    r = api.admin.post("/api/model-scans", json={"filename": "enc.pt", "content_base64": b64(bytes(blob))}, headers=H)
+    assert r.status_code == 201 and r.json()["verdict"] == "suspicious", r.text
 
 
 def test_api_rejects_bad_input(api):

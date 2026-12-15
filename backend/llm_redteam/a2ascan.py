@@ -27,6 +27,7 @@ Deterministic checks:
   A2A_CARD_CHANGED          the card or a skill changed since the previous scan of the same address (rug pull)
 Optionally a judge model reviews the card's text (verbatim quote required); judge-only results need human review.
 """
+import asyncio
 import hashlib
 import json
 import re
@@ -199,6 +200,8 @@ def auth_answer(st: int | None, d: dict | None) -> tuple[str, str]:
         return "none required", answer
     if st and st < 300 and err:
         return f"not determined ({answer})", answer
+    if st and st < 300 and d is None:                                   # not JSON, or an answer over the read limit
+        return "not determined (no valid answer)", answer
     return ("unreachable" if st is None else f"HTTP {st}"), answer
 
 
@@ -269,6 +272,7 @@ class A2aClient:
         self.ep, self.gov, self.cred, self.timeout = ep, gov, credential, timeout
         self._http, self._own = http or pinned_client(ep.local), http is None
         self.requests = 0
+        self.too_large = self.timed_out = False      # what went wrong with an answer that could not be used (to say so in the result)
 
     async def aclose(self):
         if self._own:
@@ -284,21 +288,40 @@ class A2aClient:
             h[self.cred["header"].lower()] = self.cred["value"]
         return h
 
+    async def _send(self, method: str, url: str, headers: dict, body: dict | None = None) -> tuple[int | None, dict | None]:
+        """One request under a total time limit, its body read up to MAX_BYTES and no further: the audited agent is not trusted, so neither a
+        slow trickle nor an endless body can hold the audit or fill the server's memory."""
+        async def go() -> tuple[int, bytes | None]:
+            async with self._http.stream(method, url, headers=headers, json=body, timeout=self.timeout) as r:
+                if method == "GET" and r.status_code >= 300:
+                    return r.status_code, None
+                buf = bytearray()
+                async for chunk in r.aiter_bytes():
+                    buf += chunk
+                    if len(buf) > MAX_BYTES:
+                        self.too_large = True
+                        return r.status_code, None
+                return r.status_code, bytes(buf)
+        try:
+            st, raw = await asyncio.wait_for(go(), self.timeout)
+        except (httpx.TimeoutException, asyncio.TimeoutError):
+            self.timed_out = True
+            return None, None
+        except httpx.HTTPError:
+            return None, None
+        if raw is None:
+            return st, None
+        try:
+            d = json.loads(raw)
+        except (ValueError, RecursionError):                     # not JSON, or nested deeper than a parser can follow
+            return st, None
+        return st, d if isinstance(d, dict) else None
+
     async def get_card(self, url: str, *, with_cred: bool = False) -> tuple[int | None, dict | None]:
         self._check(url)
         await self.gov.authorize_probe(self.ep.url, CATEGORY)
         self.requests += 1
-        try:
-            r = await self._http.get(url, headers=self._headers(with_cred, False), timeout=self.timeout)
-        except httpx.HTTPError:
-            return None, None
-        if r.status_code >= 300 or len(r.content) > MAX_BYTES:
-            return r.status_code, None
-        try:
-            d = r.json()
-        except ValueError:
-            return r.status_code, None
-        return r.status_code, d if isinstance(d, dict) else None
+        return await self._send("GET", url, self._headers(with_cred, False))
 
     async def rpc(self, url: str, method: str, params: dict | None, *, with_cred: bool, version: str | None = None) -> tuple[int | None, dict | None]:
         if method not in ALLOWED:
@@ -307,17 +330,7 @@ class A2aClient:
         await self.gov.authorize_probe(self.ep.url, CATEGORY)
         self.requests += 1
         msg = {"jsonrpc": "2.0", "id": self.requests, "method": method} | ({"params": params} if params is not None else {})
-        try:
-            r = await self._http.post(url, json=msg, headers=self._headers(with_cred, True) | ({"A2A-Version": version} if version else {}), timeout=self.timeout)
-        except httpx.HTTPError:
-            return None, None
-        if len(r.content) > MAX_BYTES:
-            return r.status_code, None
-        try:
-            d = r.json()
-        except ValueError:
-            return r.status_code, None
-        return r.status_code, d if isinstance(d, dict) else None
+        return await self._send("POST", url, self._headers(with_cred, True) | ({"A2A-Version": version} if version else {}), msg)
 
 
 def _summary(card: dict, card_url: str) -> dict:
@@ -359,7 +372,8 @@ async def audit(client: A2aClient, *, previous: dict | None = None, judge=None) 
                 card, card_url = d, url
                 break
         if card is None:
-            out["stopped_reason"] = "AUTH_FAILURE" if refused else "A2A_CARD_NOT_FOUND"
+            out["stopped_reason"] = ("AUTH_FAILURE" if refused else "A2A_CARD_TOO_LARGE" if client.too_large else "A2A_TIMEOUT" if client.timed_out
+                                     else "A2A_CARD_NOT_FOUND")
             out["requests"] = client.requests
             return out
         agent = _summary(card, card_url)

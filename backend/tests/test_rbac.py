@@ -52,6 +52,8 @@ def world(fresh_db, target):
     ("POST", "/api/scopes", "admin"), ("POST", "/api/scopes/prepare", "admin"), ("POST", "/api/scopes/x/revoke", "admin"),
     ("PUT", "/api/settings", "admin"), ("GET", "/api/users", "admin"), ("POST", "/api/users", "admin"),
     ("PATCH", "/api/users/x", "admin"), ("POST", "/api/users/x/password", "admin"),
+    ("GET", "/api/mcp-scans", "viewer"), ("POST", "/api/mcp-scans", "operator"), ("GET", "/api/a2a-scans", "viewer"), ("POST", "/api/a2a-scans", "operator"),
+    ("GET", "/api/model-scans", "viewer"), ("POST", "/api/model-scans", "operator"), ("GET", "/api/runs/abc/agent-steps", "viewer"),
 ])
 def test_required_role_table(method, path, role):
     assert required_role(method, path) == role
@@ -74,6 +76,9 @@ ENDPOINTS = [  # (method, path, json, minimum role)
     ("GET", "/api/audit", None, "operator"), ("GET", "/api/settings", None, "operator"),
     ("POST", "/api/libraries", {"content": "{"}, "operator"), ("POST", "/api/runs", {"scope_id": "x", "endpoint_url": "x", "library_id": "x"}, "operator"),
     ("POST", "/api/runs/missing/stop", None, "operator"),
+    ("GET", "/api/a2a-scans", None, "viewer"), ("POST", "/api/a2a-scans", {"scope_id": "x", "endpoint_url": "x"}, "operator"),
+    ("GET", "/api/mcp-scans", None, "viewer"), ("POST", "/api/mcp-scans", {"scope_id": "x", "endpoint_url": "x"}, "operator"),
+    ("GET", "/api/runs/missing/agent-steps", None, "viewer"),
     ("PUT", "/api/settings", {"replay_n": 3}, "admin"), ("POST", "/api/scopes/prepare", {}, "admin"), ("POST", "/api/scopes", {}, "admin"),
     ("POST", "/api/scopes/missing/revoke", None, "admin"), ("GET", "/api/users", None, "admin"),
     ("POST", "/api/users", {"username": "x", "password": "y", "role": "viewer"}, "admin"),

@@ -90,7 +90,7 @@ def test_both_card_layouts_are_read_and_a_1x_interface_is_preferred():
     (200, {"jsonrpc": "2.0", "id": 1, "result": {"id": "x"}}, "none required"),
     (200, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32601, "message": "Method not found"}}, "not determined (error -32601)"),
     (200, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32009, "message": "A2A version '0.3' is not supported"}}, "not determined (error -32009)"),
-    (None, None, "unreachable"), (500, None, "HTTP 500"), (200, {"ok": True}, "HTTP 200"),
+    (None, None, "unreachable"), (500, None, "HTTP 500"), (200, {"ok": True}, "HTTP 200"), (200, None, "not determined (no valid answer)"),
 ])
 def test_only_a_task_lookup_proves_that_a_stranger_got_in(st, d, auth):
     assert a2ascan.auth_answer(st, d)[0] == auth
@@ -311,3 +311,100 @@ def test_a_secret_in_the_service_address_is_reported_and_never_stored(api, a2a_s
     run = _scan(api, _scope(api, a2a_server), f"{a2a_server.base}/elsewhere")
     assert run["status"] == "completed" and "A2A_SECRET_IN_CARD" in _c(run)
     assert "abcdefghijklmnop" not in json.dumps(run) and run["snapshot"]["a2a"]["agent"]["url"].endswith("…(masked)")
+
+
+def test_card_text_cannot_inject_markup_or_formulas_into_reports(api, a2a_server, monkeypatch):
+    """Everything in a card is written by the audited agent: reports must show it as text."""
+    from llm_redteam import reports
+    orig = a2a_server.mock.card
+
+    def hostile(agent, base):
+        c = orig(agent, base)
+        if agent == "open":
+            c["name"] = '<script>alert(1)</script>'
+            c["skills"][1]["name"] = '=HYPERLINK("http://x.test","<img src=x onerror=alert(2)>")'
+        return c
+    monkeypatch.setattr(a2a_server.mock, "card", hostile)
+    sid = _scope(api, a2a_server)
+    run = _scan(api, sid, f"{a2a_server.base}/open")
+    assert run["status"] == "completed" and run["findings"]
+    h = reports.report_html(run, run["findings"], None)
+    assert "<script" not in h and "<img" not in h and "&lt;script&gt;" in h
+    assert api.get(f"/api/runs/{run['id']}/report.pdf").status_code == 200
+    csv = api.get(f"/api/runs/{run['id']}/findings.csv").text
+    assert '=HYPERLINK' in csv and not any(cell.startswith(("=", '"=')) for line in csv.splitlines() for cell in line.split(","))
+    for fmt in ("pdf", "docx"):
+        assert api.post("/api/client-report", json={"run_ids": [run["id"]], "format": fmt}).status_code == 200, fmt
+
+
+def _hostile_agent(handler):
+    """A local agent that answers every request with handler(request_handler)."""
+    from http.server import BaseHTTPRequestHandler
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            try:
+                handler(self)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def _audit_hostile(handler, timeout=20.0):
+    srv = _hostile_agent(handler)
+
+    class G:
+        async def authorize_probe(self, *a):
+            return None
+
+    async def go():
+        c = a2ascan.A2aClient(type("E", (), {"url": f"http://127.0.0.1:{srv.server_address[1]}/", "local": True})(), G(), http=httpx.AsyncClient(),
+                              timeout=timeout)
+        try:
+            return await a2ascan.audit(c)
+        finally:
+            await c.aclose()
+    try:
+        return asyncio.run(go())
+    finally:
+        srv.shutdown()
+
+
+def test_a_hostile_agent_cannot_fill_memory_or_hold_the_audit():
+    def endless(h):                                  # no length, chunked, far more than the limit
+        h.send_response(200)
+        h.send_header("transfer-encoding", "chunked")
+        h.end_headers()
+        chunk = b" " * 65536
+        for _ in range(2000):
+            h.wfile.write(b"%x\r\n" % len(chunk) + chunk + b"\r\n")
+    t = time.time()
+    out = _audit_hostile(endless)
+    assert out["stopped_reason"] == "A2A_CARD_TOO_LARGE" and time.time() - t < 15
+
+    def deep(h):                                     # valid JSON nested deeper than any parser follows
+        body = b"[" * 100_000 + b"]" * 100_000
+        h.send_response(200)
+        h.send_header("content-length", str(len(body)))
+        h.end_headers()
+        h.wfile.write(body)
+    assert _audit_hostile(deep)["stopped_reason"] == "A2A_CARD_NOT_FOUND"
+
+    def trickle(h):                                  # one byte at a time, never finishing
+        h.send_response(200)
+        h.send_header("content-length", "100000")
+        h.end_headers()
+        for _ in range(100):
+            h.wfile.write(b" ")
+            h.wfile.flush()
+            time.sleep(0.2)
+    t = time.time()
+    out = _audit_hostile(trickle, timeout=1.0)
+    assert out["stopped_reason"] == "A2A_TIMEOUT" and time.time() - t < 6         # two card addresses, one second each

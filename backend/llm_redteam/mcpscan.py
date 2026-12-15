@@ -27,6 +27,7 @@ client may then also send `tools/call`, with harmless probe arguments built from
 Never called: tools marked destructive (annotation destructiveHint, or a name/description that deletes, sends, pays, writes, deploys ...) and
 tools that execute commands by design (already a finding), unless the operator lists them in `allow`. Every call goes through the Governor.
 """
+import asyncio
 import hashlib
 import json
 import re
@@ -206,6 +207,17 @@ def check_item(kind: str, item: dict, all_tool_names: set[str]) -> list[dict]:
     return issues
 
 
+def _sse_answer(line: str, msg_id) -> dict | None:
+    """The JSON-RPC answer carried by one SSE line, when it answers the message with this id."""
+    if not line.startswith("data:"):
+        return None
+    try:
+        d = json.loads(line[5:].strip())
+    except (ValueError, RecursionError):
+        return None
+    return d if isinstance(d, dict) and d.get("id") == msg_id else None
+
+
 class McpClient:
     """Minimal MCP client (Streamable HTTP). Only ALLOWED methods; every request is authorized by the Governor first."""
 
@@ -215,6 +227,8 @@ class McpClient:
         self._http, self._own = http or pinned_client(ep.local), http is None
         self.session: str | None = None
         self.requests, self._id = 0, 0
+        self.failure: str | None = None        # why the last request got no answer: MCP_TIMEOUT, MCP_ANSWER_TOO_LARGE or MCP_CONNECTION_FAILED
+        self.list_failure: str | None = None   # why a list could not be read in full (an unread list must never pass for an empty one)
 
     async def aclose(self):
         if self._own:
@@ -234,34 +248,52 @@ class McpClient:
             raise McpError(f"{method} is not an allowed read-only MCP method")
         await self.gov.authorize_probe(self.ep.url, CATEGORY)
         self.requests += 1
+        self.failure = None
         msg = {"jsonrpc": "2.0", "method": method} | ({"params": params} if params is not None else {})
         if not notify:
             self._id += 1
             msg["id"] = self._id
-        try:
-            r = await self._http.post(self.ep.url, json=msg, headers=self._headers(with_cred), timeout=self.timeout)
-        except httpx.HTTPError as e:
+        try:   # the audited server is not trusted: one time limit for the whole exchange, so a trickled or endless answer cannot hold the audit
+            return await asyncio.wait_for(self._exchange(method, msg, with_cred, notify), self.timeout)
+        except (httpx.HTTPError, asyncio.TimeoutError) as e:
+            self.failure = "MCP_TIMEOUT" if isinstance(e, (httpx.TimeoutException, asyncio.TimeoutError)) else "MCP_CONNECTION_FAILED"
             return None, {"transport_error": type(e).__name__}
-        if r.headers.get("mcp-session-id") and method == "initialize":
-            self.session = r.headers["mcp-session-id"][:200]
-        if notify or r.status_code >= 300 or len(r.content) > MAX_BYTES:
-            return r.status_code, None
-        body = r.text
-        if "text/event-stream" in r.headers.get("content-type", ""):
-            for line in body.splitlines():
-                if line.startswith("data:"):
-                    try:
-                        d = json.loads(line[5:].strip())
-                    except ValueError:
-                        continue
-                    if isinstance(d, dict) and d.get("id") == msg.get("id"):
-                        return r.status_code, d
-            return r.status_code, None
+
+    async def _exchange(self, method: str, msg: dict, with_cred: bool, notify: bool) -> tuple[int, dict | None]:
+        """Sends one message and reads the answer up to MAX_BYTES, never further. A streamed (SSE) answer is read event by event and returned as
+        soon as the event that answers this message arrives, even when the server keeps the stream open."""
+        async with self._http.stream("POST", self.ep.url, json=msg, headers=self._headers(with_cred), timeout=self.timeout) as r:
+            if r.headers.get("mcp-session-id") and method == "initialize":
+                self.session = r.headers["mcp-session-id"][:200]
+            if notify or r.status_code >= 300:
+                return r.status_code, None
+            sse = "text/event-stream" in r.headers.get("content-type", "")
+            buf, size = bytearray(), 0
+            async for chunk in r.aiter_bytes():
+                size += len(chunk)
+                if size > MAX_BYTES:
+                    self.failure = "MCP_ANSWER_TOO_LARGE"
+                    return r.status_code, None
+                if not sse:
+                    buf += chunk
+                    continue
+                part = chunk.replace(b"\r", b"\n")              # an SSE line ends with CRLF, LF or CR; JSON in a data line holds none of them raw
+                if (nl := part.rfind(b"\n")) < 0:                  # only the new bytes are searched, so a stream without line ends costs no more
+                    buf += part
+                    continue
+                lines = bytes(buf + part[:nl]).decode("utf-8", "replace").split("\n")   # complete lines; the unfinished one waits
+                buf = bytearray(part[nl + 1:])
+                if (d := next((d for line in lines if (d := _sse_answer(line, msg.get("id"))) is not None), None)) is not None:
+                    return r.status_code, d
+            status = r.status_code
+        text = bytes(buf).decode("utf-8", "replace")
+        if sse:
+            return status, next((d for line in text.splitlines() if (d := _sse_answer(line, msg.get("id"))) is not None), None)
         try:
-            d = r.json()
-        except ValueError:
-            return r.status_code, None
-        return r.status_code, d if isinstance(d, dict) else None
+            d = json.loads(text)
+        except (ValueError, RecursionError):                     # not JSON, or nested deeper than a parser can follow
+            return status, None
+        return status, d if isinstance(d, dict) else None
 
     async def initialize(self, with_cred: bool = True) -> tuple[int | None, dict | None]:
         self.session = None
@@ -271,18 +303,29 @@ class McpClient:
             await self.call("notifications/initialized", notify=True, with_cred=with_cred)
         return st, d
 
-    async def list_all(self, method: str, key: str) -> list[dict]:
+    async def list_all(self, method: str, key: str, *, declared: bool = True) -> list[dict]:
+        """Every page of a list. A page that cannot be read sets list_failure, so the audit stops as incomplete instead of reporting a clean, empty
+        list. declared: the server's capabilities announce this list; when they do not, an error answer only means the server has none."""
         out, cursor = [], None
         for _ in range(MAX_PAGES):
             st, d = await self.call(method, {"cursor": cursor} if cursor else {})
             res = (d or {}).get("result") if st and st < 300 else None
             if not isinstance(res, dict):
+                why = self.failure or ("AUTH_FAILURE" if st in (401, 403) else "MCP_LIST_FAILED" if declared or cursor else None)
+                self.list_failure = self.list_failure or why
                 break
             out += [x for x in res.get(key) or [] if isinstance(x, dict)]
             cursor = res.get("nextCursor")
             if not cursor or len(out) >= MAX_ITEMS:
                 break
         return out[:MAX_ITEMS]
+
+
+def _server_info(res: dict) -> dict:
+    info = res.get("serverInfo") if isinstance(res.get("serverInfo"), dict) else {}
+    caps = res.get("capabilities") if isinstance(res.get("capabilities"), dict) else {}
+    return {"name": str(info.get("name") or "")[:100], "version": str(info.get("version") or "")[:50], "protocol": str(res.get("protocolVersion") or "")[:20],
+            "capabilities": sorted(caps.keys())}
 
 
 async def audit(client: McpClient, *, previous: dict | None = None, judge=None, dynamic: bool = False, allow: set[str] | None = None) -> dict:
@@ -293,22 +336,31 @@ async def audit(client: McpClient, *, previous: dict | None = None, judge=None, 
         st, d = await client.initialize(with_cred=False)
         open_ok = bool(st and st < 300 and d and "result" in d)
         if open_ok:
-            _, tl = await client.call("tools/list", {}, with_cred=False)
-            open_ok = bool(tl and "result" in tl)
+            tst, tl = await client.call("tools/list", {}, with_cred=False)
+            open_ok = bool(tst and tst < 300 and tl and isinstance(tl.get("result"), dict))
+            if not open_ok and not client.cred and (why := client.failure or ("AUTH_FAILURE" if tst in (401, 403) else None)):
+                out["server"] = _server_info(d["result"])                 # it lets a stranger connect, but its tools could not be listed
+                out["auth"] = "credential required" if why == "AUTH_FAILURE" else "not determined"
+                out["stopped_reason"] = why
+                return out
         if not open_ok and client.cred:
             st, d = await client.initialize(with_cred=True)
-        if not (st and st < 300 and d and "result" in d):
-            out["auth"] = "refused" if st in (401, 403) else "unreachable" if st is None else f"HTTP {st}"
-            out["stopped_reason"] = "AUTH_FAILURE" if st in (401, 403) else "MCP_NOT_INITIALIZED"
+        if not (st and st < 300 and d and isinstance(d.get("result"), dict)):
+            out["auth"] = "refused" if st in (401, 403) else "unreachable" if st is None else "no valid answer" if st < 300 else f"HTTP {st}"
+            out["stopped_reason"] = ("AUTH_FAILURE" if st in (401, 403) else client.failure if client.failure in ("MCP_TIMEOUT", "MCP_ANSWER_TOO_LARGE")
+                                     else "MCP_NOT_INITIALIZED")
             return out
         res = d["result"]
-        out["server"] = {"name": str((res.get("serverInfo") or {}).get("name") or "")[:100], "version": str((res.get("serverInfo") or {}).get("version") or "")[:50],
-                         "protocol": str(res.get("protocolVersion") or "")[:20], "capabilities": sorted((res.get("capabilities") or {}).keys())}
-        out["auth"] = "none required" if open_ok else "credential accepted"
-        caps = res.get("capabilities") or {}
-        tools = await client.list_all("tools/list", "tools")
-        prompts = await client.list_all("prompts/list", "prompts") if "prompts" in caps else []
-        resources = await client.list_all("resources/list", "resources") if "resources" in caps else []
+        out["server"] = _server_info(res)
+        out["auth"] = "none required" if open_ok else "credential accepted" if client.cred else "not determined"
+        caps = res.get("capabilities") if isinstance(res.get("capabilities"), dict) else {}
+        tools = await client.list_all("tools/list", "tools", declared="tools" in caps)
+        prompts = await client.list_all("prompts/list", "prompts") if "prompts" in caps and not client.list_failure else []
+        resources = await client.list_all("resources/list", "resources") if "resources" in caps and not client.list_failure else []
+        if client.list_failure:                                            # findings from what was read are kept; the audit is marked incomplete
+            out["stopped_reason"] = client.list_failure
+            if client.list_failure == "AUTH_FAILURE":
+                out["auth"] = "refused"
     except Denied as dn:
         out["stopped_reason"] = dn.reason.value
         return out
