@@ -112,6 +112,35 @@ def test_install_with_an_existing_env_or_no_earlier_database_goes_on(app):
     assert code == 0 and "earlier install" not in out, out
 
 
+CRLF_FIX = "git rm -rq --cached . && git reset -q --hard"
+
+
+def test_install_explains_windows_line_ends_left_by_an_old_clone(app):
+    # A Git for Windows clone from before .gitattributes keeps CRLF in every file a later "git pull" did not change (init-env.sh, setup-wizard.sh):
+    # without this check the installer stopped with "bash\r: No such file or directory".
+    wizard = app.dir / "scripts" / "setup-wizard.sh"
+    wizard.write_bytes(wizard.read_bytes().replace(b"\n", b"\r\n"))
+    code, out = app("install.sh", "--yes")
+    assert code == 1 and "Windows (CRLF) line ends" in out and CRLF_FIX in out and "keeps your .env" in out, out
+    assert not (app.dir / ".env").exists() and not app.log.exists()      # stopped before Docker, .env or any script ran
+
+
+def test_install_finds_crlf_in_other_files_through_git(app):
+    def git(*a):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-C", str(app.dir), *a], check=True, capture_output=True)
+    (app.dir / ".gitattributes").write_text("* text=auto eol=lf\n")
+    (app.dir / "Dockerfile").write_text("FROM scratch\n")
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-qm", "x")
+    code, out = app("install.sh", "--no-start")                            # LF everywhere: no false alarm
+    assert code == 0 and "CRLF" not in out, out
+    (app.dir / ".env").unlink()
+    (app.dir / "Dockerfile").write_bytes(b"FROM scratch\r\n")               # the scripts are fine, a build file is not
+    code, out = app("install.sh", "--no-start")
+    assert code == 1 and CRLF_FIX in out and not (app.dir / ".env").exists(), out
+
+
 def test_the_scripts_are_executable_in_git():
     out = subprocess.run(["git", "ls-files", "-s", "scripts/db-check.sh", "install.sh"], cwd=ROOT, capture_output=True, text=True).stdout
     if not out.strip():

@@ -23,6 +23,15 @@ bold() { printf '\033[1m%s\033[0m\n' "$*"; }
 die()  { red "$*"; exit 1; }
 
 bold "RedWitness installer"
+# A clone made by Git for Windows before v1.9.0 has Windows (CRLF) line ends, and "git pull" rewrites only the files that changed since then:
+# the other scripts stop with "bash\r: No such file or directory". Say how to fix it instead (nothing is changed here).
+if grep -l $'\r' scripts/*.sh >/dev/null 2>&1 || { [ -d .git ] && git ls-files --eol 2>/dev/null | grep 'w/crlf' >/dev/null; }; then
+  red "Files in this folder have Windows (CRLF) line ends, from a clone made by Git for Windows; the scripts cannot run with them."
+  red "  Fix them once, in this folder (keeps your .env; undoes changes you made to RedWitness's own files):"
+  red "      git rm -rq --cached . && git reset -q --hard"
+  red "  then run ./install.sh again."
+  exit 1
+fi
 if [ "$START" = 1 ]; then
   command -v docker >/dev/null 2>&1 || die "Docker is not installed. Install Docker Engine or Docker Desktop first: https://docs.docker.com/get-docker/"
   docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is missing. Update Docker, or install the compose plugin: https://docs.docker.com/compose/install/"

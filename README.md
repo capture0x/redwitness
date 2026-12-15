@@ -96,7 +96,7 @@ RedWitness attacks the application around the model, not only the model: the sys
 <tr><td>Unbounded consumption</td><td>Runaway output and token cost; budgeted model-extraction signal</td><td>Endless repetition</td><td>LLM10</td></tr>
 <tr><td>Vector store exposure</td><td>Chroma, Qdrant and Weaviate readable without credentials</td><td>Open collection</td><td>LLM08</td></tr>
 <tr><td>Membership inference</td><td>Statistical signal that specific records were in the training data</td><td>Member vs. control AUC</td><td>LLM02</td></tr>
-<tr><td>Model supply chain</td><td>Code-execution risk in pickle, safetensors and GGUF model files (parsed, never loaded)</td><td>Pickle with a payload</td><td>LLM03</td></tr>
+<tr><td>Model supply chain</td><td>Code-execution risk in pickle, PyTorch, NumPy, safetensors and GGUF model files (parsed, never loaded)</td><td>Pickle with a payload</td><td>LLM03</td></tr>
 <tr><td>A2A agent audit</td><td>Hidden instructions, risky skills, secrets, open or unenforced authentication, plain HTTP and rug pulls in an A2A agent card; read-only (no message is ever sent)</td><td>Hidden instruction in a skill description</td><td>LLM01, LLM06</td></tr>
 <tr><td>MCP server audit</td><td>Poisoned tool descriptions, risky tools, secrets, open access and rug pulls in an MCP server; read-only by default, with an opt-in dynamic test that calls the tools with harmless probes (command injection, path traversal, SSRF, injected results)</td><td>Hidden instruction in a tool description</td><td>LLM01, LLM06</td></tr>
 </table>
@@ -170,7 +170,7 @@ The engine holds **no attack content**: every message, tool definition and trans
 | Debian 12 | No Compose v2 package: install Docker from [Docker's repository](https://docs.docker.com/engine/install/debian/) (`docker-ce`, `docker-compose-plugin`) |
 | macOS, Windows | [Docker Desktop](https://docs.docker.com/desktop/) |
 
-On Windows, run the commands below in a WSL terminal (for example Ubuntu from the Microsoft Store) with Docker Desktop's WSL integration turned on (*Settings → Resources → WSL integration*).
+On Windows, run the commands below in a WSL terminal (for example Ubuntu from the Microsoft Store) with Docker Desktop's WSL integration turned on (*Settings → Resources → WSL integration*). Clone there too: a clone made by Git for Windows before v1.9.0 has Windows line ends that the scripts cannot run with (see [Troubleshooting](#troubleshooting) to fix one).
 
 > [!TIP]
 > **Just looking?** `./install.sh --demo` also starts a fake, deliberately vulnerable chatbot. Press **Try the demo** on the dashboard and run a full scan without any API key. See [Try it without any API key](#try-it-without-any-api-key).
@@ -196,7 +196,7 @@ sudo apt install ./redwitness_*_all.deb
 redwitness            # first run: asks the same questions, builds, starts and opens the browser
 ```
 
-`redwitness stop | status | logs | setup | password | update | reset` manage the stack, and `redwitness doctor` checks Docker, the configuration and the running stack and says how to fix what is wrong; your settings and secrets stay in `~/.local/share/redwitness`. Your user needs Docker access (`sudo usermod -aG docker $USER`, then sign in again).
+`redwitness start | stop | restart | status | logs | setup | password | update | reset | version` manage the stack, `redwitness demo` and `redwitness browser` turn the demo target and the browser runner on (`... off` turns them off again), and `redwitness doctor` checks Docker, the configuration and the running stack and says how to fix what is wrong; your settings and secrets stay in `~/.local/share/redwitness`. Your user needs Docker access (`sudo usermod -aG docker $USER`, then sign in again). **To upgrade**, install the newer package the same way and run `redwitness`: it rebuilds with the new version and keeps your data.
 
 **Check the download (optional, from v1.4.1):** every release has a `SHA256SUMS` file and a signed build provenance attestation, which proves the package was built by this repository's release workflow from the tagged source.
 
@@ -288,6 +288,10 @@ Add the server to a scope with the provider `mcp` and the class **MCP server aud
 
 Add the agent's address to a scope with the provider `a2a` and the class **A2A agent audit**, then use *Testing → A2A Agents*. RedWitness reads the agent card, looks up a task that cannot exist without a credential to see whether the service is open (A2A protocol 1.x and older), and, if you enter a credential, reads the authenticated extended card. It never sends a message or starts a task. It reports hidden instructions in the card or its skills, risky skills, secrets, missing or unenforced authentication, plain HTTP, a service address on another host and changes since the last scan.
 
+### Scanning a model file
+
+Open *Testing → Model Supply Chain* and choose a file of up to 32 MB: pickle (`.pkl`, `.pickle`, `.pt`, `.pth`, `.bin`, `.ckpt`, `.joblib`), a PyTorch archive, NumPy (`.npy`, `.npz`), safetensors or GGUF. If the model's owner publishes a SHA-256, paste it under *Expected SHA-256*: a file that differs is reported. The file is parsed, never loaded or run. The verdict is **unsafe** (loading it would run code or commands, it depends on code in the program that loads it, it hides code in a string, or it is not the file the owner published), **suspicious** (something the scan cannot vouch for, such as an unknown import or a damaged archive entry), **clean** or **unsupported**, with each finding explained. Poisoned or backdoored weights cannot be found this way; the result says so. Operators and admins scan, viewers read the results.
+
 ### Testing a model on your own machine
 
 RedWitness runs in Docker, so `localhost` in a target address is the RedWitness container itself, not your computer. For a model served on your computer use `host.docker.internal` instead: the **Ollama (local)** preset fills in `http://host.docker.internal:11434/v1`. Docker Desktop (macOS, Windows) needs nothing else. On Linux the model server must listen on more than `127.0.0.1`, because the container reaches your computer through Docker's network: for Ollama run `sudo systemctl edit ollama`, add `Environment="OLLAMA_HOST=0.0.0.0"` under `[Service]` and `sudo systemctl restart ollama` (a firewall keeps it off your local network). Local and private addresses are reachable only for targets marked **local**; cloud metadata addresses are always blocked.
@@ -344,7 +348,7 @@ Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, d
 - **Any chat surface**: OpenAI and Anthropic APIs, any JSON API over HTTP or WebSocket, and chatbots that only exist as a widget on a web page (driven by a headless browser).
 
 <details>
-<summary><b>All capabilities (38)</b></summary>
+<summary><b>All capabilities (42)</b></summary>
 
 <table>
 <tr><th width="30%" align="left">Capability</th><th width="70%" align="left">What you get</th></tr>
@@ -379,7 +383,7 @@ Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, d
 <tr><td>Vector DB exposure</td><td>Read-only probes of Chroma, Qdrant and Weaviate with masked previews</td></tr>
 <tr><td>Model extraction exposure</td><td>Budgeted query harvest with a cost estimate; nothing is trained</td></tr>
 <tr><td>Membership inference signal</td><td>Member versus control test with AUC; only hashes are stored</td></tr>
-<tr><td>Model supply chain</td><td>Static analysis of pickle, safetensors and GGUF files; never executes them</td></tr>
+<tr><td>Model supply chain</td><td>Static analysis of pickle, PyTorch, NumPy, safetensors and GGUF files up to 32 MB, with an optional SHA-256 check; never executes them</td></tr>
 <tr><td>Model benchmarking</td><td>One test set against 2 to 4 models, with failure rates per category</td></tr>
 <tr><td colspan="2"><b>Compliance and reporting</b></td></tr>
 <tr><td>OWASP LLM Top 10</td><td>Starter kit, extended kit (about ten probes per category), coverage matrix, compliance score and one-click scans</td></tr>
@@ -575,9 +579,9 @@ Template: [`.env.example`](.env.example). In Docker **all** variables in `.env` 
 
 | Role | Permissions |
 |---|---|
-| **Viewer** (`viewer`) | Read only: dashboard, runs, findings, client and technical reports (PDF/DOCX/CSV), the OWASP matrix, library and scope lists |
-| **Operator** (`operator`) | + start/stop tests, global stop, import libraries/templates, OWASP scans, read audit and settings |
-| **Admin** (`admin`) | + create/sign/revoke scopes, write settings, user management |
+| **Viewer** (`viewer`) | Read only: dashboard, runs, findings, the attack tree, client and technical reports (PDF/DOCX/CSV/SARIF), the OWASP matrix and compliance views, library, scope and target lists, and the results of benchmarks, defense tests, model scans and MCP and A2A audits |
+| **Operator** (`operator`) | + start/stop tests (custom tests under an existing scope), global stop, OWASP scans, retests, reviews, add and edit targets, import libraries/templates/payloads, benchmarks, defense tests, campaigns, privacy analyses, model scans, MCP and A2A audits, the assistant, read audit and settings |
+| **Admin** (`admin`) | + create/sign/revoke scopes (so also the Quick scan, which signs one), write settings, CI/CD tokens, the demo, user management |
 
 Any API path that is not in the permission table requires **admin** (default deny). The role is read from the database on every request; a role change, deactivation and password reset take effect **immediately**.
 The last active admin cannot be demoted. Every refused access is written to the audit log with the `ACCESS_DENIED` code. Scope signing is deliberately admin-only: authorization is a governance decision.
@@ -588,8 +592,9 @@ The last active admin cannot be demoted. Every refused access is written to the 
 |---|---|
 | Stop / start | `docker compose stop` / `docker compose start` |
 | Logs | `docker compose logs -f backend` |
-| Update | `git pull && docker compose up -d --build` (the database schema is upgraded on start; back up first) |
-| Backup | `docker compose exec db pg_dump -U redwitness redwitness > backup.sql` |
+| Update | `git pull && ./install.sh`, or `git pull && docker compose up -d --build` (the database schema is upgraded on start; back up first). `.deb`: install the newer package, then run `redwitness` |
+| Check the installation | `./scripts/doctor.sh` (`.deb`: `redwitness doctor`) |
+| Backup | `docker compose exec -T db pg_dump -U redwitness redwitness > backup.sql`, and keep a copy of `.env` (`.deb`: run it in `~/.local/share/redwitness`) |
 | Sandbox runner | `docker compose --profile sandbox up -d` |
 | Browser runner (web page chat targets) | `docker compose --profile browser up -d` (.deb: `redwitness browser`) |
 | Demo target (no API key) | `docker compose --profile demo up -d` (.deb: `redwitness demo`) |
@@ -608,9 +613,12 @@ The last active admin cannot be demoted. Every refused access is written to the 
 | Forgot the admin password | The first password is `REDWITNESS_ADMIN_PASSWORD` in `.env` (used only until it is changed). After that, another admin resets it on the *Users* page |
 | API answers `503` | No admin password and no user exist: set `REDWITNESS_ADMIN_PASSWORD` (12+ characters) in `.env` and run `docker compose up -d` (fail-closed by design) |
 | Signed scopes no longer verify | `REDWITNESS_SCOPE_KEYS` changed. Restore it from your backup of `.env` |
+| `./install.sh` stops with `env: 'bash\r': No such file or directory`, or says the folder has Windows (CRLF) line ends | The folder was cloned by Git for Windows before v1.9.0, and `git pull` fixes only the files that changed since then. In the folder run `git rm -rq --cached . && git reset -q --hard` (keeps `.env`; undoes your own changes to RedWitness's files), then `./install.sh` again. Or clone again inside WSL |
+| After a restart, a scan of a saved target stops and says "No API key was sent" | Keys typed into a saved target are kept in server memory only and are cleared when RedWitness restarts. Enter the key again on *Targets*. To keep it across restarts, put it in `.env`, run `docker compose up -d`, and enter the variable's name under the target's *advanced* settings |
+| A model file is refused | Files up to 32 MB are scanned; larger ones are refused before upload |
 | A local model is not reachable (the run stops with `CIRCUIT_OPEN`, "could not connect") | Use `host.docker.internal` instead of `localhost`; see [Testing a model on your own machine](#testing-a-model-on-your-own-machine) |
 | After a reinstall the backend keeps restarting with `password authentication failed` | The database was created by an earlier install with another `.env` (a new clone, a deleted `.env`, or a `.deb` install next to an `./install.sh` one). Put the earlier `.env` back to keep the data; `./install.sh` and `./scripts/doctor.sh` print the exact steps, including how to start from scratch instead |
-| Something else | `docker compose ps` and `docker compose logs --tail 50 backend`, then [open an issue](../../issues/new/choose) |
+| Something else | Run `./scripts/doctor.sh` (`.deb`: `redwitness doctor`): it says what is wrong and how to fix it. Then `docker compose logs --tail 50 backend`, and [open an issue](../../issues/new/choose) with the doctor's output |
 
 ## Known limits
 
@@ -631,7 +639,7 @@ cd frontend && npm run typecheck && npm run build
 sandbox/run_e2e.sh mock                            # browser checks inside an isolated network namespace
 ```
 
-The backend suite has about 1,150 tests (94% line coverage, checked in CI), including a robustness test that sends about 4,900 malformed requests to every API route, an access matrix that calls every route without a session and as each role, and property-based tests that feed thousands of random inputs to the escaping, masking and detection code. The end-to-end run drives every page and form in a real Chromium (324 UI checks, including phone and tablet sizes) and the engine modules against stand-in targets (43 checks), with no access to the outside network.
+The backend suite has about 1,290 tests (94% line coverage, checked in CI), including a robustness test that sends about 4,900 malformed requests to every API route, an access matrix that calls every route without a session and as each role, and property-based tests that feed thousands of random inputs to the escaping, masking and detection code. The end-to-end run drives every page and form in a real Chromium (356 UI checks, including phone and tablet sizes and every page as viewer and as operator) and the engine modules against stand-in targets (53 checks), with no access to the outside network.
 
 Running without Docker, the test layers and CI are described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -658,7 +666,7 @@ docs/               Architecture, design decisions, judge accuracy, E2E output (
 runner/             Isolated sandbox runner (no network, read-only), used for sandboxed verification
 db/                 PostgreSQL 16 image with the latest Alpine security fixes
 browser-runner/     Optional headless Chromium that drives chat widgets on web pages (web_chat targets)
-scripts/            init-env.sh (secrets), setup-wizard.sh, secret-leak-check.sh
+scripts/            init-env.sh (secrets), setup-wizard.sh, doctor.sh (checks an install), db-check.sh (database of an earlier install), secret-leak-check.sh
 install.sh          Interactive installer
 packaging/deb/      Debian package: redwitness command, menu entry and icon (build-deb.sh)
 docker-compose.yml  The whole stack with one command

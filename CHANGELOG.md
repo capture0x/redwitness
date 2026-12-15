@@ -2,6 +2,16 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## Unreleased
+
+### Fixed
+
+- **An old Windows clone says how to fix its line ends.** A clone made by Git for Windows before v1.9.0 keeps Windows (CRLF) line ends in every file that a later `git pull` did not change, so `./install.sh` still stopped with `bash\r: No such file or directory` (in `scripts/init-env.sh`). It now stops before changing anything and prints the command that fixes the folder: `git rm -rq --cached . && git reset -q --hard` (keeps `.env`).
+
+### Documentation
+
+- **README:** scanning a model file; every `redwitness` command and how to upgrade a `.deb` install; the three roles in full; the doctor and a backup with `.env`; troubleshooting for Windows line ends, a key cleared by a restart and model files over 32 MB; current test counts.
+
 ## [1.9.0](https://github.com/capture0x/redwitness/releases/tag/v1.9.0) - 2026-12-15
 
 ### Fixed
