@@ -37,7 +37,9 @@ export default {
   output: "standalone",          // small, self-contained runtime output for Docker
   // Requests to /api pass through this server, which keeps only the first 10 MB of a body by default: a model file for the scanner (up to
   // 32 MB, sent as base64, at most 45,000,000 characters) was cut off and the scan failed with HTTP 500. The API itself limits every body.
-  experimental: { proxyClientMaxBodySize: "48mb" },
+  // It also gives up on an answer after 30 seconds by default and returns HTTP 500: the assistant and the Remediator wait for a model (each
+  // call up to 60 seconds, asked again once when the answer is unusable), so a slower or local model failed in the browser but not in the API.
+  experimental: { proxyClientMaxBodySize: "48mb", proxyTimeout: 600_000 },
   async rewrites() { return [{ source: "/api/:path*", destination: `${API}/api/:path*` }]; },
   async headers() { return [{ source: "/:path*", headers: SECURITY_HEADERS }]; },
 };

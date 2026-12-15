@@ -87,11 +87,13 @@ def build_judge(settings: dict, env=os.environ):
 
 def build_role_llm(settings: dict, prefix: str, env=os.environ):
     """LLM for a helper role (`attacker`, `remediator`): uses the `<prefix>_*` settings when a provider is set there, otherwise the judge's
-    configuration. (A model other than the judge is recommended.) Returns (llm | None, model name)."""
+    configuration. (A model other than the judge is recommended.) Returns (llm | None, model name).
+    A helper role answers in its own JSON format, so the judge's verdict schema is never sent as structured output for it: a server that
+    honours it (Ollama, OpenAI) made the assistant answer with a judge verdict and the Remediator fail."""
     if not settings.get(f"{prefix}_provider"):
-        return build_judge(settings, env), settings.get("judge_model", "")
+        return build_judge(settings | {"judge_structured_output": False}, env), settings.get("judge_model", "")
     s = {"judge_provider": settings[f"{prefix}_provider"], "judge_model": settings.get(f"{prefix}_model") or settings.get("judge_model", ""),
-         "judge_api_key_env": settings.get(f"{prefix}_api_key_env", ""), "judge_url": settings.get(f"{prefix}_url", "")}
+         "judge_api_key_env": settings.get(f"{prefix}_api_key_env", ""), "judge_url": settings.get(f"{prefix}_url", ""), "judge_structured_output": False}
     return build_judge(s, env), s["judge_model"]
 
 

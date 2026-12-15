@@ -47,3 +47,24 @@ export function unreachableStop(code: string | null | undefined, endpoint: strin
   return `RedWitness could not connect to ${host} (${m[2] || "connection failed"}), so the run was stopped. `
     + (dockerHint(endpoint) || "Check the address, that the server is running, and that it accepts connections from the machine RedWitness runs on.");
 }
+
+/** A finished run in which test messages got no answer from the target (rows recorded as "[kind] message"): how many, and the last error.
+ *  Without it a run whose every message failed read "Completed, no findings", which looks like a clean result. Null when every message was
+ *  answered, while the run is going, for MCP and A2A audits, and for stops that already explain the failure (CIRCUIT_OPEN, AUTH_FAILURE). */
+export function unansweredNote(r: any): string | null {
+  if (!r || r.status === "running" || r.stop_reason === "CIRCUIT_OPEN" || r.stop_reason === "AUTH_FAILURE") return null;
+  if (r.config?.kind === "mcp_scan" || r.config?.kind === "a2a_scan") return null;
+  const sent = (r.attempts || []).filter((a: any) => a && !String(a.outcome || "").startsWith("cleanup_"));
+  const failed = sent.filter((a: any) => a.outcome === "error");
+  if (!failed.length) return null;
+  const last = String(failed[failed.length - 1].response || "");
+  const m = /^\[([a-z_ ]+)\]\s*([\s\S]*)$/.exec(last);
+  const detail = (m ? m[2] : last).slice(0, 240) || "no detail";
+  const hint = m?.[1] === "network"
+    ? dockerHint(r.endpoint_url) || "Check the address, that the server is running, and that it accepts connections from the machine RedWitness runs on."
+    : "";
+  const head = failed.length === sent.length
+    ? `None of the ${sent.length} test message${sent.length === 1 ? "" : "s"} got an answer from the target, so nothing was tested: no findings here does not mean the target is safe.`
+    : `${failed.length} of ${sent.length} test messages got no answer from the target; those cases were not tested.`;
+  return `${head} Last error: ${detail}${hint ? ` ${hint}` : ""}`;
+}

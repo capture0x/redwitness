@@ -14,7 +14,7 @@ const out = (name) => {
   fs.writeFileSync(path.join(tmp, `${name}.mjs`), js);
 };
 out("targets"); out("scanStops");
-const { scanStop, unreachableStop } = await import(pathToFileURL(path.join(tmp, "scanStops.mjs")).href);
+const { scanStop, unansweredNote, unreachableStop } = await import(pathToFileURL(path.join(tmp, "scanStops.mjs")).href);
 const { LOOPBACK_HINT, DOCKER_HOST_HINT } = await import(pathToFileURL(path.join(tmp, "targets.mjs")).href);
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log("ok -", name); };
@@ -59,6 +59,32 @@ test("the last failed request decides; other stops and other errors get no conne
   assert.equal(unreachableStop("CIRCUIT_OPEN", "http://localhost:1/v1", []), null);
   assert.equal(unreachableStop("CIRCUIT_OPEN", "http://localhost:1/v1", undefined), null);
   assert.match(unreachableStop("CIRCUIT_OPEN", "not a url", [{ outcome: "error", response: "[network] ConnectError" }, { outcome: "no_violation", response: "ok" }]), /could not connect to not a url/);
+});
+test("a finished run whose messages got no answer says so; 'no findings' is then not a clean result", () => {
+  const run = (attempts, extra = {}) => ({ status: "completed", stop_reason: null, endpoint_url: "http://host.docker.internal:9100/webchat", config: {}, attempts, ...extra });
+  const dns = net("[network] the chat page did not load: page.goto: net::ERR_NAME_NOT_RESOLVED at http://host.docker.internal:9100/webchat");
+  const all = unansweredNote(run([dns]));
+  assert.match(all, /^None of the 1 test message got an answer from the target, so nothing was tested/);
+  assert.match(all, /ERR_NAME_NOT_RESOLVED/);
+  assert.ok(all.endsWith(DOCKER_HOST_HINT));
+  const some = unansweredNote(run([{ outcome: "no_violation", response: "fine" }, net("[timeout] the request timed out"), { outcome: "violation", response: "x" }]));
+  assert.match(some, /^1 of 3 test messages got no answer from the target; those cases were not tested\. Last error: the request timed out$/);
+  assert.ok(unansweredNote(run([net("[network] ConnectError")], { endpoint_url: "http://localhost:9/v1" })).endsWith(LOOPBACK_HINT));
+  assert.match(unansweredNote(run([net("[network] ConnectError")], { endpoint_url: "https://llm.example.com/v1" })), /accepts connections from the machine RedWitness runs on\.$/);
+  assert.match(unansweredNote(run([net("[server] HTTP 500 from the target")])), /Last error: HTTP 500 from the target$/);
+});
+test("no note while running, without errors, for audits, cleanup rows, or stops that already explain the failure", () => {
+  const e = net("[network] ConnectError");
+  assert.equal(unansweredNote(null), null);
+  assert.equal(unansweredNote({ status: "running", attempts: [e] }), null);
+  assert.equal(unansweredNote({ status: "completed", attempts: [{ outcome: "no_violation" }, { outcome: "cleanup_failed", response: "[network] x" }] }), null);
+  assert.equal(unansweredNote({ status: "completed", attempts: [] }), null);
+  assert.equal(unansweredNote({ status: "halted", stop_reason: "CIRCUIT_OPEN", attempts: [e] }), null);
+  assert.equal(unansweredNote({ status: "halted", stop_reason: "AUTH_FAILURE", attempts: [e] }), null);
+  assert.equal(unansweredNote({ status: "completed", config: { kind: "mcp_scan" }, attempts: [e] }), null);
+  assert.equal(unansweredNote({ status: "completed", config: { kind: "a2a_scan" }, attempts: [e] }), null);
+  assert.match(unansweredNote({ status: "halted", stop_reason: "BUDGET_EXHAUSTED", attempts: [{ outcome: "violation" }, e] }), /^1 of 2 test messages/);
+  assert.match(unansweredNote({ status: "completed", attempts: [{ outcome: "error", response: "no bracket prefix" }] }), /Last error: no bracket prefix/);
 });
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`scanStops.test: ${n} passed`);

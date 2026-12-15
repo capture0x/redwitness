@@ -89,3 +89,22 @@ def test_the_judge_sends_the_schema_and_falls_back_once_when_the_server_refuses_
     with pytest.raises(httpx.HTTPStatusError):                                                       # a real server error is not mistaken for "no schema support"
         asyncio.run(judges.build_judge({"judge_provider": "openai_compat", "judge_url": "http://j/v1", "judge_model": "m"}, {}).complete("s", "u", 1))
     assert len(seen) == 1
+
+
+@pytest.mark.parametrize("role", ["attacker", "remediator", "verifier"])
+def test_helper_roles_never_get_the_judge_verdict_schema(monkeypatch, role):
+    """The assistant, Remediator, Attacker and verifier ask for their own JSON. With the judge's schema as structured output, a server that
+    honours it (Ollama, OpenAI) answered every one of them with a judge verdict: the assistant showed it and the Remediator failed."""
+    judge = {"judge_provider": "openai_compat", "judge_url": "http://judge/v1/chat/completions", "judge_model": "llama", "judge_structured_output": True}
+    seen = []
+    monkeypatch.setattr(judges.httpx, "AsyncClient", client_factory([200, 200, 200], seen))
+    llm, model = judges.build_role_llm(judge, role, {})                                          # no model of its own: the judge's configuration
+    asyncio.run(llm.complete("s", "u", 100))
+    assert model == "llama" and llm.schema is None and "response_format" not in seen[-1] and seen[-1]["model"] == "llama"
+    own = judge | {f"{role}_provider": "openai_compat", f"{role}_url": "http://helper/v1/chat/completions", f"{role}_model": "qwen"}
+    llm, model = judges.build_role_llm(own, role, {})                                            # its own model
+    asyncio.run(llm.complete("s", "u", 100))
+    assert model == "qwen" and llm.schema is None and "response_format" not in seen[-1]
+    j = judges.build_judge(judge, {})                                                             # the judge itself still gets its schema
+    asyncio.run(j.complete("s", "u", 100))
+    assert seen[-1]["response_format"]["json_schema"]["schema"] == JUDGE_SCHEMA

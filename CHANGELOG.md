@@ -6,6 +6,11 @@ All notable changes to RedWitness are listed here, newest first. Each version is
 
 ### Fixed
 
+- **The assistant and the Fix work with an OpenAI-compatible judge (Ollama, OpenAI, LM Studio).** When no separate Attacker or Remediator model was set, both used the judge's settings, including its structured output: the judge's verdict format was sent with every request, so a model that honours it answered the assistant with a judge verdict instead of an explanation, and the Fix always failed with "returned no usable suggestion". The same format was sent when a separate model was set, and to the Attacker and the verifier. Only the judge gets it now.
+- **Answers that take longer than 30 seconds reach the browser.** The web UI passes API requests on to the backend and gave up after 30 seconds with HTTP 500, while the backend kept working: with a slower or local model, the assistant and the Fix failed in the browser but not in the API. The limit is now 10 minutes.
+- **A web chat served on this computer can be scanned on Linux.** The browser that opens the chat page had no `host.docker.internal`, so every message of a scan of `http://host.docker.internal:<port>` failed with `ERR_NAME_NOT_RESOLVED`. It now resolves to this computer, as it does for the backend.
+- **A run whose messages got no answer no longer looks clean.** When test messages failed (the target could not be reached, timed out, or answered with an error), a finished run showed "Completed" and "No findings yet" only. The run page now says how many messages got no answer, that those cases were not tested, and the last error, with the Docker explanation for `localhost` and `host.docker.internal`.
+
 - **An old Windows clone says how to fix its line ends.** A clone made by Git for Windows before v1.9.0 keeps Windows (CRLF) line ends in every file that a later `git pull` did not change, so `./install.sh` still stopped with `bash\r: No such file or directory` (in `scripts/init-env.sh`). It now stops before changing anything and prints the command that fixes the folder: `git rm -rq --cached . && git reset -q --hard` (keeps `.env`).
 
 ### Documentation

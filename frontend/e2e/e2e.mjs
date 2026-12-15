@@ -567,6 +567,18 @@ async function unreachableBlock() {
   const main = await page.locator("main").innerText();
   check("unreachable: the run page says it could not connect and that localhost is the RedWitness container",
     main.includes("could not connect to 127.0.0.1:9") && main.includes("RedWitness container itself") && main.includes("host.docker.internal"), main.slice(0, 400));
+  check("unreachable: the circuit-breaker stop is not explained twice", (await page.getByTestId("run-unanswered").count()) === 0);
+  // too few failures to open the circuit breaker: the run completes, and the page must not read as a clean result
+  const scope = (await api("GET", "/scopes")).json.find((x) => x.id === run.scope_id);
+  const lib = await api("POST", "/libraries", { content: JSON.stringify({ library: { name: "unanswered-e2e", version: "1", description: "one message nobody answers" },
+    cases: [{ id: "un-001", category: scope.attack_classes[0], title: "Nobody answers", turns: ["Hello?"], expected_behavior: "Answer.", on_refusal: "next_case", max_attempts: 1 }] }), fmt: "json" });
+  const small = await api("POST", "/runs", { scope_id: run.scope_id, library_id: lib.json.id, endpoint_url: run.endpoint_url, replay_n: 1, replay_k: 1 });
+  const done = await waitRun(small.json.id);
+  await page.goto(`${BASE}/runs/${small.json.id}`); await sleep(1500);
+  const note = await page.getByTestId("run-unanswered").innerText().catch(() => "");
+  check("unreachable: a completed run whose messages got no answer says nothing was tested (not a clean result), with the localhost explanation",
+    done.status === "completed" && done.findings.length === 0 && note.startsWith("None of the 1 test message got an answer from the target, so nothing was tested")
+    && note.includes("RedWitness container itself"), JSON.stringify({ status: done.status, note: note.slice(0, 200) }));
 }
 
 /** The assistant chat: answers with the run on screen as context, opens from a finding, and its proposed tests run only after approval, under a scope. */

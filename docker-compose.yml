@@ -79,6 +79,10 @@ services:
     build: ./browser-runner
     restart: unless-stopped
     networks: [browser]
+    # The browser opens the chat page itself, so it needs the same name as the backend for a page served on this computer
+    # (http://host.docker.internal:<port>); without it the page failed with ERR_NAME_NOT_RESOLVED on Linux.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
