@@ -30,6 +30,8 @@ if [ "$START" = 1 ]; then
 fi
 
 NEW_ENV=0; [ -e .env ] || NEW_ENV=1
+# A new .env next to a database from an earlier install (a fresh clone, a deleted .env, or a .deb install) cannot open that database: say so now
+[ "$NEW_ENV" = 0 ] || ./scripts/db-check.sh before "${COMPOSE_PROJECT_NAME:-redwitness}" "${REDWITNESS_RERUN:-./install.sh}" || exit 1
 export REDWITNESS_INSTALLER=1
 ./scripts/init-env.sh | sed 's/^/  /'
 ./scripts/setup-wizard.sh "${PASS[@]+"${PASS[@]}"}"
@@ -53,6 +55,7 @@ docker compose pull --ignore-buildable --quiet || red "Could not download newer 
 bold "Building and starting (the first build takes a few minutes)..."
 docker compose build --pull || { red "Could not check for newer base images; building with the ones on this machine."; docker compose build; } || die "The build failed. For a checklist, run: ./scripts/doctor.sh"
 if ! docker compose up -d --wait --wait-timeout 420; then
+  ./scripts/db-check.sh after "${COMPOSE_PROJECT_NAME:-redwitness}" ./install.sh || exit 1
   red "Something did not become healthy. Last lines of each service:"
   docker compose ps
   docker compose logs --tail 20
@@ -62,6 +65,11 @@ fi
 
 echo
 bold "RedWitness is running: http://localhost:${PORT}"
+if [ -n "${SSH_CONNECTION:-}" ]; then     # installed on a server over SSH: the UI listens on that server's loopback only
+  echo "  You are connected over SSH: the UI listens on this machine only. On your own computer run"
+  echo "    ssh -L ${PORT}:127.0.0.1:${PORT} ${USER:-you}@$(echo "$SSH_CONNECTION" | awk '{print $3}')"
+  echo "  and open http://localhost:${PORT} there. To open it to other machines for good, see 'Deployment security' in README.md."
+fi
 if [ "$NEW_ENV" = 1 ]; then
   echo "  Username : admin"
   echo "  Password : $(grep -E '^REDWITNESS_ADMIN_PASSWORD=' .env | cut -d= -f2-)   (first sign-in only; change it on the Users page)"

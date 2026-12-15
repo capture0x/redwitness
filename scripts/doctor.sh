@@ -140,10 +140,16 @@ elif [ -z "$RUNNING" ]; then
     warn "RedWitness is not running" "Start it with: $START. Port $PORT is free."
   fi
 else
+  # The usual reason for a backend that keeps restarting after a reinstall: a new .env next to the database of an earlier install
+  DBMSG=""
+  if ! printf '%s\n' "$RUNNING" | awk '$1=="backend" && $2=="running" && ($3=="" || $3=="healthy")' | grep . >/dev/null && [ -x scripts/db-check.sh ]; then
+    DBMSG="$(./scripts/db-check.sh after "$PROJECT" "$START" 2>&1 || true)"
+  fi
   for svc in db backend frontend; do
     line="$(printf '%s\n' "$RUNNING" | awk -v s="$svc" '$1==s')"
     state="$(echo "$line" | awk '{print $2}')"; health="$(echo "$line" | awk '{print $3}')"
-    if [ -z "$line" ]; then fail "$svc: not created" "docker compose up -d --build"
+    if [ "$svc" = backend ] && [ -n "$DBMSG" ]; then fail "backend: the database refuses the password in .env" "$(printf '%s\n' "$DBMSG" | sed '1!s/^/       /')"
+    elif [ -z "$line" ]; then fail "$svc: not created" "docker compose up -d --build"
     elif [ "$state" != running ]; then fail "$svc: $state" "See why: $LOGS $svc"
     elif [ -n "$health" ] && [ "$health" != healthy ]; then
       if [ "$health" = starting ]; then warn "$svc: still starting" "Wait a minute and run the doctor again."
@@ -169,7 +175,11 @@ else
     else ok "Images built $AGE day$([ "$AGE" = 1 ] || echo s) ago"; fi
   fi
   CODE="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:${PORT}/login" 2>/dev/null || true)"
-  if [ "$CODE" = 200 ]; then ok "Web UI answers on http://localhost:${PORT}"
+  if [ "$CODE" = 200 ]; then
+    # The sign-in page comes from the frontend alone; the API behind it must answer too, or nobody can sign in
+    ACODE="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:${PORT}/api/auth/status" 2>/dev/null || true)"
+    if [ "$ACODE" = 200 ]; then ok "Web UI and its API answer on http://localhost:${PORT}"
+    else fail "The web UI answers on http://localhost:${PORT}, but its API does not (HTTP ${ACODE:-none}): signing in will fail" "See why: $LOGS backend"; fi
   elif command -v curl >/dev/null 2>&1; then fail "Web UI does not answer on http://localhost:${PORT} (HTTP ${CODE:-none})" "$LOGS frontend"
   else warn "curl is not installed: the web UI was not checked"; fi
 fi

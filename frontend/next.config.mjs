@@ -35,6 +35,9 @@ export default {
   reactStrictMode: true,
   poweredByHeader: false,        // no "X-Powered-By: Next.js"
   output: "standalone",          // small, self-contained runtime output for Docker
+  // Requests to /api pass through this server, which keeps only the first 10 MB of a body by default: a model file for the scanner (up to
+  // 32 MB, sent as base64, at most 45,000,000 characters) was cut off and the scan failed with HTTP 500. The API itself limits every body.
+  experimental: { proxyClientMaxBodySize: "48mb" },
   async rewrites() { return [{ source: "/api/:path*", destination: `${API}/api/:path*` }]; },
   async headers() { return [{ source: "/:path*", headers: SECURITY_HEADERS }]; },
 };

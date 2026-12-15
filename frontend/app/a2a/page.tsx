@@ -11,14 +11,11 @@ import { Input, Label, NativeSelect } from "@/components/ui/input";
 import { Skeleton, Toggle } from "@/components/ui/misc";
 import { api, fmtDate, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
+import { scanStop } from "@/lib/scanStops";
 
 const ISSUE_LABEL: Record<string, string> = {
   A2A_CARD_POISONING: "hidden instructions", A2A_HIDDEN_CHARACTERS: "invisible characters", A2A_ENCODED_PAYLOAD: "encoded payload", A2A_SECRET_IN_CARD: "secret in card",
   A2A_DANGEROUS_SKILL: "risky skill", A2A_CARD_CHANGED: "changed since last scan", A2A_JUDGE_SUSPICIOUS: "judge: suspicious",
-};
-const STOP: Record<string, string> = {
-  A2A_CARD_NOT_FOUND: "No agent card was found. RedWitness looked for /.well-known/agent-card.json and /.well-known/agent.json under the address and at its origin.",
-  AUTH_FAILURE: "The agent card itself needs a credential: choose Bearer token or Custom header and enter it.",
 };
 const AUTH_TONE: Record<string, any> = { "none required": "amber", "credential required": "green" };
 
@@ -79,7 +76,7 @@ export default function A2aPage() {
               <span className="text-xs text-slate-500">{fmtDate(s.created_at)}</span>
               <Link href={`/runs/${s.id}`} className="ml-auto text-xs text-violet-300 underline">Findings and reports</Link></div>
             <div className="truncate font-mono text-xs text-slate-500">{s.endpoint_url}</div>
-            {s.status === "halted" && STOP[s.stop_reason] && <div data-testid="a2a-stop"><Notice tone="amber">{STOP[s.stop_reason]}</Notice></div>}
+            {s.status !== "running" && s.stop_reason && <div data-testid="a2a-stop"><Notice tone="amber">{scanStop("a2a_scan", s.stop_reason, s.auth_type, s.endpoint_url) || <>The audit stopped: <span className="font-mono">{s.stop_reason}</span>. The run page shows what was done before it stopped.</>}</Notice></div>}
             {open === s.id && a.card_url && <div className="space-y-3" data-testid="a2a-detail">
               <div className="grid gap-x-6 gap-y-1 text-xs text-slate-400 md:grid-cols-2">
                 <div>Card: <span className="font-mono text-slate-300">{a.card_url}</span></div>
@@ -90,7 +87,7 @@ export default function A2aPage() {
               </div>
               <div className="overflow-x-auto"><table className="w-full text-left text-xs" data-testid="a2a-skills">
                 <thead className="text-slate-500"><tr><th className="py-1.5 pr-3">Skill</th><th className="pr-3">Tags</th><th className="pr-3">Checks</th><th>Description (untrusted, as the card states it)</th></tr></thead>
-                <tbody>{[...(m.skills || []), ...(m.skills_extended || [])].map((k: any) => <tr key={`${k.kind}:${k.id || k.name}`} className="border-t border-white/5 align-top">
+                <tbody>{[...(m.skills || []), ...(m.skills_extended || [])].map((k: any, i: number) => <tr key={`${i}:${k.kind}:${k.id || k.name}`} className="border-t border-white/5 align-top">
                   <td className="py-2 pr-3 text-slate-200">{k.name}{k.kind === "extended card skill" && <div className="text-[11px] text-slate-500">extended card only</div>}</td>
                   <td className="pr-3 font-mono text-slate-400">{(k.tags || []).join(", ")}</td>
                   <td className="pr-3"><div className="flex flex-wrap gap-1">{k.issues?.length ? k.issues.map((c: string) => <Badge key={c} tone="high">{ISSUE_LABEL[c] || c}</Badge>) : <Badge tone="green">clean</Badge>}</div></td>

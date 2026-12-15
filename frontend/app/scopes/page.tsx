@@ -1,5 +1,5 @@
 "use client";
-import { isTemplated, isWebChat } from "@/lib/targets";
+import { LOOPBACK_HINT, isLoopback, isTemplated, isWebChat } from "@/lib/targets";
 import CustomHttpFields from "@/components/CustomHttpFields";
 import WebChatFields from "@/components/WebChatFields";
 import { useEffect, useRef, useState } from "react";
@@ -78,7 +78,8 @@ export default function Scopes() {
               {f.endpoints.map((e: any, i: number) => (
                 <div key={i} className="mb-3 grid gap-2 rounded-xl border border-white/10 bg-white/[0.02] p-3 md:grid-cols-12">
                   <div className="md:col-span-12"><NativeSelect value="" data-testid="fill-target" onChange={(x) => fromTarget(i, x.target.value)}><option value="">{saved?.length ? "Fill from a saved target…" : "No saved targets yet (add one on the Targets page)"}</option>{(saved || []).map((t: any) => <option key={t.id} value={t.id}>{t.name} · {t.model} · {t.request_url}</option>)}</NativeSelect></div>
-                  <div className="md:col-span-6"><Input placeholder="https://… full URL" value={e.url} onChange={(x) => setEp(i, "url", x.target.value)} /></div>
+                  <div className="md:col-span-6"><Input placeholder="https://… full URL" value={e.url} onChange={(x) => setEp(i, "url", x.target.value)} />
+                    {e.provider !== "web_chat" && isLoopback(e.url) && <Hint><span data-testid="scope-loopback" className="text-amber-300">{LOOPBACK_HINT}</span></Hint>}</div>
                   <div className="md:col-span-3"><NativeSelect value={e.provider} onChange={(x) => setEp(i, "provider", x.target.value)}>{(meta?.providers || []).map((p: string) => <option key={p}>{p}</option>)}</NativeSelect></div>
                   <div className="md:col-span-3"><Input placeholder={["chroma", "qdrant", "weaviate", "mcp", "a2a"].includes(e.provider) ? "(not needed for vector stores, MCP servers and A2A agents)" : "model"} value={e.model} onChange={(x) => setEp(i, "model", x.target.value)} /></div>
                   <div className="md:col-span-5"><Input placeholder="API key environment variable name" value={e.api_key_env} onChange={(x) => setEp(i, "api_key_env", x.target.value)} /></div>

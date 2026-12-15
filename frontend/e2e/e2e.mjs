@@ -481,7 +481,39 @@ async function runOwaspSection() {
   await assistantBlock();
   await detectionBlock();
   await noKeyBlock();
+  await unreachableBlock();
+  await roleSweepBlock();
   await logout();
+}
+
+/** Viewer and operator, once every kind of result exists: each page their menu offers, then a library run, an MCP audit and an A2A audit with
+ *  every tab of a finding card, with no request refused and no server error. The global browser check ignores 401/403 (the viewer section
+ *  triggers them on purpose), so this block counts them itself. */
+async function roleSweepBlock() {
+  const lists = { a2a: (await api("GET", "/a2a-scans")).json || [], mcp: (await api("GET", "/mcp-scans")).json || [], runs: (await api("GET", "/runs")).json || [] };
+  const scanIds = new Set([...lists.a2a, ...lists.mcp].map((r) => r.id));
+  const runIds = [lists.a2a.find((r) => r.findings > 0)?.id, lists.mcp.find((r) => r.findings > 0)?.id,
+    lists.runs.find((r) => !scanIds.has(r.id) && r.findings > 0 && r.status !== "running")?.id].filter(Boolean);
+  check("role sweep: a library run, an MCP audit and an A2A audit with findings exist to open", runIds.length === 3, JSON.stringify(runIds));
+  const TABS = ["Evidence", "Judge verdict", "Replay", "Review", "Conversation", "Fix", "Retest", "Attack tree"];
+  for (const [user, pw] of [["viewer1", "viewer-password-1234"], ["operator1", "operator-password-123"]]) {
+    await logout(); await login(user, pw);
+    const refused = [];
+    const onResp = (r) => { if (r.url().includes("/api/") && (r.status() === 401 || r.status() === 403 || r.status() >= 500)) refused.push(`${r.status()} ${r.request().method()} ${r.url().replace(BASE, "")} (page ${page.url().replace(BASE, "")})`); };
+    page.on("response", onResp);
+    const menu = await page.locator("nav a[href^='/']").evaluateAll((as) => [...new Set(as.map((a) => a.getAttribute("href")))]);
+    for (const href of menu) { await page.goto(BASE + href); await sleep(1300); }
+    let opened = 0;
+    for (const rid of runIds) {
+      const f = ((await api("GET", `/runs/${rid}`)).json?.findings || [])[0];
+      await page.goto(BASE + `/runs/${rid}`); await sleep(1300);
+      await page.getByRole("button", { name: f.title }).first().click(); await sleep(500);
+      for (const t of TABS) { const tab = page.getByRole("tab", { name: t }).first(); if (await tab.isVisible()) { await tab.click(); await sleep(450); opened++; } }
+    }
+    page.off("response", onResp);
+    check(`role sweep (${user}): ${menu.length} pages and ${opened} finding tabs open with no refused request and no server error`, refused.length === 0 && opened >= 15,
+      refused.slice(0, 4).join(" | "));
+  }
 }
 
 /** A saved target without a key (keys live in server memory and are lost on a restart): Quick scan warns before the scan, and the run page says no key
@@ -509,6 +541,32 @@ async function noKeyBlock() {
   const msg = page.getByTestId("run-no-key");
   check("no key: the run page says no API key was sent and where to enter it", await msg.isVisible() && /No API key was sent/.test(await msg.innerText())
     && (await msg.locator("a[href='/targets']").count()) === 1 && !(await page.locator("main").innerText()).includes("The target rejected the API key"));
+}
+
+/** A target nobody answers at: the Ollama preset points at this computer as seen from Docker, a localhost address is explained before the scan,
+ *  and a run stopped by connection errors says it could not connect (with the Docker explanation for localhost). */
+async function unreachableBlock() {
+  await page.goto(BASE + "/new"); await sleep(1500);
+  await page.getByTestId("qs-preset-ollama").click(); await sleep(300);
+  check("unreachable: the Ollama preset uses host.docker.internal, not localhost, and shows no localhost warning",
+    (await page.getByTestId("qs-url").inputValue()) === "http://host.docker.internal:11434/v1" && (await page.getByTestId("qs-loopback").count()) === 0);
+  await page.getByTestId("qs-url").fill("http://127.0.0.1:9/v1"); await page.getByTestId("qs-model").fill("nobody-home"); await sleep(300);
+  const hint = page.getByTestId("qs-loopback");
+  check("unreachable: a localhost address is explained before the scan (inside Docker it is the RedWitness container)",
+    await hint.isVisible() && /RedWitness container itself/.test(await hint.innerText()) && /host\.docker\.internal/.test(await hint.innerText()));
+  await page.getByTestId("qs-cats").locator("button:text-is('Clear')").click(); await sleep(200);
+  await page.getByTestId("qs-cats").locator("button[title]").first().click(); await sleep(200);
+  await page.getByTestId("qs-review").click(); await page.waitForSelector("[data-testid=qs-plan]", { timeout: 15000 });
+  await page.getByTestId("qs-authorized").click(); await page.getByTestId("qs-start").click(); await page.waitForURL(/\/runs\//, { timeout: 20000 });
+  const id = page.url().split("/runs/")[1].split(/[?#]/)[0];
+  const run = await waitRun(id);
+  const last = [...run.attempts].reverse().find((a) => a.outcome === "error");
+  check("unreachable: the run stops with CIRCUIT_OPEN after connection errors", run.status === "halted" && run.stop_reason === "CIRCUIT_OPEN" && /^\[network\]/.test(last?.response || ""),
+    JSON.stringify({ status: run.status, stop: run.stop_reason, last: last?.response }));
+  await page.goto(`${BASE}/runs/${id}`); await sleep(1500);
+  const main = await page.locator("main").innerText();
+  check("unreachable: the run page says it could not connect and that localhost is the RedWitness container",
+    main.includes("could not connect to 127.0.0.1:9") && main.includes("RedWitness container itself") && main.includes("host.docker.internal"), main.slice(0, 400));
 }
 
 /** The assistant chat: answers with the run on screen as context, opens from a finding, and its proposed tests run only after approval, under a scope. */
@@ -775,6 +833,14 @@ async function remainingBlock() {
   await page.getByTestId("mcp-auth").selectOption("bearer"); await page.getByTestId("mcp-secret").fill("mcp-test-token"); await page.getByTestId("mcp-judge").click(); await page.getByTestId("mcp-start").click();
   let js = null; for (let i = 0; i < 90 && !js; i++) { const l = (await api("GET", "/mcp-scans")).json.filter((m) => m.endpoint_url === `${MCP}/secure/mcp` && m.status !== "running"); if (l.length >= 2) js = l[0]; else await sleep(1000); }
   check("mcp: with judge review on, the tool descriptions were read by the judge", !!js && (js.mcp?.judge_reviewed || 0) > 0, JSON.stringify({ st: js?.status, n: js?.mcp?.judge_reviewed }));
+  const refusedStart = await api("POST", "/mcp-scans", { scope_id: await page.getByTestId("mcp-scope").inputValue(), endpoint_url: `${MCP}/secure/mcp`, auth_type: "none" });
+  let refusedScan = null;
+  for (let i = 0; i < 60 && refusedStart.json?.id; i++) { const x = (await api("GET", `/runs/${refusedStart.json.id}`)).json; if (x?.status && x.status !== "running") { refusedScan = x; break; } await sleep(1000); }
+  await page.goto(BASE + "/mcp"); await sleep(1500);
+  const stops = await page.getByTestId("mcp-stop").allInnerTexts();
+  if (refusedScan) { await page.goto(BASE + `/runs/${refusedScan.id}`); await sleep(1500); }
+  check("mcp: an audit the server refused says why, on the MCP page and on its run page", refusedScan?.stop_reason === "AUTH_FAILURE" && stops.some((t) => t.includes("The server needs a credential"))
+    && (await page.locator("main").innerText()).includes("The server needs a credential"), JSON.stringify({ start: refusedStart.status, st: refusedScan?.status, stop: refusedScan?.stop_reason, stops: stops.slice(0, 2) }));
 
   // 9. Other pages' remaining parts
   await page.goto(BASE + "/owasp"); await sleep(1500); await page.click("button:has-text('Agentic (ASI) 2026')"); await sleep(600);
@@ -979,6 +1045,44 @@ async function controlsBlock() {
   await page.goto(BASE + `/runs/${a2aRun?.id}`); await sleep(1500);
   check("a2a: the audit opens as a normal run with its finding", (await page.locator("main").innerText()).includes("A2A agent audit"));
 
+  // 6c. An A2A finding behaves like any other finding: every tab opens, Review, Fix, Retest explains itself, every export works
+  const a2aFinding = ((await api("GET", `/runs/${a2aRun?.id}`)).json?.findings || [])[0];
+  await page.getByRole("button", { name: a2aFinding?.title }).first().click(); await sleep(600);
+  const a2aTabs = [];
+  for (const t of ["Evidence", "Judge verdict", "Replay", "Review", "Conversation", "Fix", "Retest", "Attack tree"]) {
+    const tab = page.getByRole("tab", { name: t }).first();
+    if (await tab.isVisible()) { await tab.click(); await sleep(350); a2aTabs.push(t); }
+  }
+  check("a2a finding: every tab of the finding card opens", a2aTabs.length === 8, a2aTabs.join(","));
+  const activePanel = () => page.locator("[role=tabpanel][data-state=active]").first().innerText().catch(() => "");
+  await page.getByRole("tab", { name: "Evidence" }).first().click(); await sleep(300);
+  const a2aEvidence = await activePanel();
+  await page.getByRole("tab", { name: "Conversation" }).first().click(); await sleep(300);
+  const a2aConvo = await activePanel();
+  check("a2a finding: Evidence lists what was read (the card, then the extended card with the credential) and Conversation quotes the card text",
+    a2aEvidence.includes("(the agent card)") && a2aEvidence.includes("with the credential from the form") && a2aConvo.includes("A2A read-only audit") && a2aConvo.includes(a2aFinding?.evidence?.a2a?.name || "(no name)"),
+    JSON.stringify({ ev: a2aEvidence.slice(0, 200), convo: a2aConvo.slice(0, 200) }));
+  await page.getByRole("tab", { name: "Retest" }).first().click(); await sleep(300);
+  check("a2a finding: Retest explains that the agent is audited again instead", (await page.locator("main").innerText()).includes("A2A findings are rechecked by auditing the agent again"));
+  await page.getByTestId("tab-review").first().click(); await sleep(300);
+  await page.getByTestId("review-fp").first().click(); await sleep(1500);
+  check("a2a finding: it can be marked a false positive", (await api("GET", "/findings?status=false_positive")).json.some((f) => f.id === a2aFinding?.id));
+  await page.getByTestId("review-clear").first().click(); await sleep(1500);
+  check("a2a finding: clearing the label brings it back", !(await api("GET", "/findings?status=false_positive")).json.some((f) => f.id === a2aFinding?.id));
+  await api("PUT", "/settings", { remediator_provider: "openai_compat", remediator_url: `${MOCK}/remediator/v1/chat/completions`, remediator_model: "mock-remediator" });
+  await page.getByRole("tab", { name: "Fix" }).first().click(); await sleep(400);
+  await page.locator("button:has-text('Suggest a fix')").first().click(); await page.getByTestId("fix-result").first().waitFor({ timeout: 30000 }).catch(() => {});
+  check("a2a finding: Suggest a fix returns a remediation", ((await page.getByTestId("fix-result").first().innerText().catch(() => "")) || "").length > 40);
+  await api("PUT", "/settings", { remediator_provider: "", remediator_url: "", remediator_model: "" });
+  const a2aSarif = await api("GET", `/runs/${a2aRun?.id}/findings.sarif`);
+  const a2aCsv = await api("GET", `/runs/${a2aRun?.id}/findings.csv`);
+  const a2aPdf = await api("GET", `/runs/${a2aRun?.id}/report.pdf`);
+  const a2aClient = await api("POST", "/client-report", { run_ids: [a2aRun?.id], format: "docx" });
+  check("a2a run: SARIF, CSV, technical PDF and client report all export",
+    a2aSarif.status === 200 && a2aSarif.json?.runs?.[0]?.results?.length === 1 && a2aCsv.status === 200 && (await a2aCsv.r.text()).includes("Bulk export")
+    && a2aPdf.status === 200 && (await a2aPdf.r.body()).subarray(0, 4).toString() === "%PDF" && a2aClient.status === 200,
+    JSON.stringify([a2aSarif.status, a2aSarif.json?.runs?.[0]?.results?.length, a2aCsv.status, a2aPdf.status, a2aClient.status]));
+
   // 7. Finding card: False positive, Attack tree and Fix (the remediation model) tabs
   await api("PUT", "/settings", { remediator_provider: "openai_compat", remediator_url: `${MOCK}/remediator/v1/chat/completions`, remediator_model: "mock-remediator" });
   await page.goto(BASE + "/findings"); await sleep(2000);
@@ -1106,6 +1210,16 @@ async function pagesBlock() {
   await page.fill(ph("Hash published"), "0".repeat(64)); await page.click("button:has-text('Scan file')"); await sleep(1500);
   const r3 = await page.getByTestId("scan-result").innerText();
   check("model scan: a wrong expected hash makes the same file Unsafe (HASH_MISMATCH)", r3.includes("Unsafe") && r3.includes("HASH_MISMATCH"), r3.slice(0, 160));
+  // a 20 MB file is sent as base64 through the UI server, whose default 10 MB body limit used to cut it off (HTTP 500 for every model over ~7.5 MB)
+  const big = 20 * 1024 * 1024;
+  const bh = Buffer.from(JSON.stringify({ w: { dtype: "F32", shape: [big / 4], data_offsets: [0, big] } }));
+  const bl = Buffer.alloc(8); bl.writeBigUInt64LE(BigInt(bh.length));
+  await page.fill(ph("Hash published"), "");
+  await page.getByTestId("scan-file").setInputFiles({ name: "large-weights.safetensors", mimeType: "application/octet-stream", buffer: Buffer.concat([bl, bh, Buffer.alloc(big)]) });
+  await page.click("button:has-text('Scan file')");
+  await page.waitForFunction(() => (document.querySelector("[data-testid=scan-result]")?.textContent || "").includes("large-weights"), null, { timeout: 90000 }).catch(() => {});
+  const rBig = await page.getByTestId("scan-result").innerText();
+  check("model scan: a 20 MB model file goes through the UI server and is scanned (clean)", rBig.includes("large-weights.safetensors") && rBig.includes("No executable code found"), rBig.slice(0, 160));
   await page.reload(); await sleep(1500);
   const prev = await page.locator("main").innerText();
   check("model scan: the previous scans are listed with their verdicts", prev.includes("evil.pkl") && (prev.match(/weights\.safetensors/g) || []).length >= 2);

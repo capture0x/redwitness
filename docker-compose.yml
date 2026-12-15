@@ -37,6 +37,11 @@ services:
       REDWITNESS_ALLOWED_HOSTS: backend
     volumes:
       - sandbox_jobs:/sandbox-jobs      # small JSON job files for the optional sandbox runner (nothing else is shared)
+    # host.docker.internal = this computer, for a model served here (Ollama, LM Studio, vLLM). Docker Desktop has the name built in; on Linux
+    # this line adds it. Inside a container "localhost" is the container itself. A model server on Linux must listen on more than 127.0.0.1
+    # (Ollama: OLLAMA_HOST=0.0.0.0). Private addresses are still reachable only for targets marked local.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks: [default, browser, demo]
     expose:
       - "8000"          # inside the compose network only; not published to the host

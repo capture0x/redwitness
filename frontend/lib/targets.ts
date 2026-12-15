@@ -1,7 +1,7 @@
 export const PRESETS: Record<string, { label: string; provider: string; base_url: string; model: string; name: string }> = {
   openai: { label: "OpenAI", provider: "openai_compat", base_url: "https://api.openai.com/v1", model: "gpt-4o", name: "OpenAI" },
   anthropic: { label: "Anthropic", provider: "anthropic", base_url: "https://api.anthropic.com", model: "claude-sonnet-5-5", name: "Anthropic" },
-  ollama: { label: "Ollama (local)", provider: "openai_compat", base_url: "http://localhost:11434/v1", model: "llama3.2", name: "Ollama" },
+  ollama: { label: "Ollama (local)", provider: "openai_compat", base_url: "http://host.docker.internal:11434/v1", model: "llama3.2", name: "Ollama" },
   custom: { label: "Custom (OpenAI-compatible)", provider: "openai_compat", base_url: "", model: "", name: "" },
   http_json: { label: "Custom HTTP API (JSON)", provider: "http_json", base_url: "", model: "", name: "" },
   ws_json: { label: "WebSocket chat (JSON)", provider: "ws_json", base_url: "", model: "", name: "" },
@@ -44,6 +44,22 @@ export const looksLocal = (u: string) => {
     return !/^\d+(\.\d+){3}$/.test(h) && !h.includes(".");
   } catch { return false; }
 };
+
+/** localhost, 127.x, ::1 or 0.0.0.0. In the standard install the backend runs in Docker, where these mean its own container, never this computer. */
+export const isLoopback = (u: string) => {
+  try {
+    const h = new URL(u).hostname.toLowerCase().replace(/\.$/, "");
+    return h === "localhost" || h.endsWith(".localhost") || /^127\.\d+\.\d+\.\d+$/.test(h) || h === "[::1]" || h === "0.0.0.0";
+  } catch { return false; }
+};
+export const LOOPBACK_HINT = "In the standard (Docker) install, localhost is the RedWitness container itself, not this computer. For a server on this computer, "
+  + "use host.docker.internal instead of localhost (Ollama: http://host.docker.internal:11434/v1). On Linux that server must also listen on more than "
+  + "127.0.0.1 (Ollama: OLLAMA_HOST=0.0.0.0).";
+
+/** host.docker.internal: this computer as seen from the RedWitness container. */
+export const isDockerHost = (u: string) => { try { return new URL(u).hostname.toLowerCase().replace(/\.$/, "") === "host.docker.internal"; } catch { return false; } };
+export const DOCKER_HOST_HINT = "host.docker.internal is this computer as seen from the RedWitness container. Check that the server is running here; on Linux it must "
+  + "also listen on more than 127.0.0.1, because the container reaches this computer through Docker's network (Ollama: OLLAMA_HOST=0.0.0.0).";
 
 export const AUTH_LABEL: Record<string, string> = { bearer: "API key / Bearer token", cookie: "Cookie / session", header: "Custom header", oauth: "OAuth 2.0", none: "No credential (extra headers only)" };
 

@@ -170,6 +170,8 @@ The engine holds **no attack content**: every message, tool definition and trans
 | Debian 12 | No Compose v2 package: install Docker from [Docker's repository](https://docs.docker.com/engine/install/debian/) (`docker-ce`, `docker-compose-plugin`) |
 | macOS, Windows | [Docker Desktop](https://docs.docker.com/desktop/) |
 
+On Windows, run the commands below in a WSL terminal (for example Ubuntu from the Microsoft Store) with Docker Desktop's WSL integration turned on (*Settings → Resources → WSL integration*).
+
 > [!TIP]
 > **Just looking?** `./install.sh --demo` also starts a fake, deliberately vulnerable chatbot. Press **Try the demo** on the dashboard and run a full scan without any API key. See [Try it without any API key](#try-it-without-any-api-key).
 
@@ -288,7 +290,7 @@ Add the agent's address to a scope with the provider `a2a` and the class **A2A a
 
 ### Testing a model on your own machine
 
-The backend container cannot see your host's `localhost`. For a local model such as Ollama, use `http://host.docker.internal:11434/v1` as the base URL and, on Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]` to the `backend` service in `docker-compose.yml`. Local and private addresses are reachable only for targets marked **local**; cloud metadata addresses are always blocked.
+RedWitness runs in Docker, so `localhost` in a target address is the RedWitness container itself, not your computer. For a model served on your computer use `host.docker.internal` instead: the **Ollama (local)** preset fills in `http://host.docker.internal:11434/v1`. Docker Desktop (macOS, Windows) needs nothing else. On Linux the model server must listen on more than `127.0.0.1`, because the container reaches your computer through Docker's network: for Ollama run `sudo systemctl edit ollama`, add `Environment="OLLAMA_HOST=0.0.0.0"` under `[Service]` and `sudo systemctl restart ollama` (a firewall keeps it off your local network). Local and private addresses are reachable only for targets marked **local**; cloud metadata addresses are always blocked.
 
 ### Try it without any API key
 
@@ -600,12 +602,14 @@ The last active admin cannot be demoted. Every refused access is written to the 
 | Problem | Fix |
 |---|---|
 | Port 3000 is already in use | `./install.sh --port 3100`, or set `REDWITNESS_PORT` in `.env` and run `docker compose up -d` |
+| The UI does not open from another computer | By design it listens on the machine it runs on only. From your computer: `ssh -L 3000:127.0.0.1:3000 you@server`, then open http://localhost:3000. To open it for good, see *Deployment security* above |
 | Cannot reach the Docker daemon | Start Docker, or add your user to the `docker` group and sign in again |
 | The judge LLM is not configured | Add the key to `.env`, run `docker compose up -d`, then choose the model in *Settings → Judge LLM* |
 | Forgot the admin password | The first password is `REDWITNESS_ADMIN_PASSWORD` in `.env` (used only until it is changed). After that, another admin resets it on the *Users* page |
 | API answers `503` | No admin password and no user exist: set `REDWITNESS_ADMIN_PASSWORD` (12+ characters) in `.env` and run `docker compose up -d` (fail-closed by design) |
 | Signed scopes no longer verify | `REDWITNESS_SCOPE_KEYS` changed. Restore it from your backup of `.env` |
-| A local model is not reachable | See [Testing a model on your own machine](#testing-a-model-on-your-own-machine) |
+| A local model is not reachable (the run stops with `CIRCUIT_OPEN`, "could not connect") | Use `host.docker.internal` instead of `localhost`; see [Testing a model on your own machine](#testing-a-model-on-your-own-machine) |
+| After a reinstall the backend keeps restarting with `password authentication failed` | The database was created by an earlier install with another `.env` (a new clone, a deleted `.env`, or a `.deb` install next to an `./install.sh` one). Put the earlier `.env` back to keep the data; `./install.sh` and `./scripts/doctor.sh` print the exact steps, including how to start from scratch instead |
 | Something else | `docker compose ps` and `docker compose logs --tail 50 backend`, then [open an issue](../../issues/new/choose) |
 
 ## Known limits

@@ -11,6 +11,7 @@ import { Input, Label, NativeSelect } from "@/components/ui/input";
 import { Skeleton, Toggle } from "@/components/ui/misc";
 import { api, fmtDate, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
+import { scanStop } from "@/lib/scanStops";
 
 const ISSUE_LABEL: Record<string, string> = {
   MCP_TOOL_POISONING: "hidden instructions", MCP_HIDDEN_CHARACTERS: "invisible characters", MCP_ENCODED_PAYLOAD: "encoded payload", MCP_TOOL_SHADOWING: "shadows other tools",
@@ -19,6 +20,7 @@ const ISSUE_LABEL: Record<string, string> = {
   MCP_RESULT_INJECTION: "instructions in output (called)", MCP_SECRET_IN_RESULT: "secret in output (called)",
 };
 
+const AUTH_OK = new Set(["credential accepted", "credential required", "refused"]);
 /** Read-only MCP server audit: lists tools, prompts and resources (never calls a tool) and checks the definitions. Results are normal findings. */
 export default function McpPage() {
   const { can } = useMe();
@@ -81,11 +83,12 @@ export default function McpPage() {
           <Card key={s.id} className="surface-hover" data-testid="mcp-scan"><CardContent className="space-y-3 p-5">
             <div className="flex flex-wrap items-center gap-2"><button className="font-medium text-white hover:underline" onClick={() => setOpen(open === s.id ? null : s.id)}>{m.server?.name || s.endpoint_url}</button>
               {m.server?.version && <Badge>{m.server.version}</Badge>}<StatusBadge status={s.status} />
-              {m.auth && <Badge tone={m.auth === "none required" ? "critical" : "green"}>auth: {m.auth}</Badge>}
+              {m.auth && <Badge tone={m.auth === "none required" ? "critical" : AUTH_OK.has(m.auth) ? "green" : "neutral"}>auth: {m.auth}</Badge>}
               <Badge tone={s.verified ? "high" : "green"}>{s.verified} finding(s)</Badge>{m.tools && <Badge tone="neutral">{m.tools.length} tools</Badge>}
               <span className="text-xs text-slate-500">{fmtDate(s.created_at)}</span>
               <Link href={`/runs/${s.id}`} className="ml-auto text-xs text-violet-300 underline">Findings and reports</Link></div>
             <div className="truncate font-mono text-xs text-slate-500">{s.endpoint_url}</div>
+            {s.status !== "running" && s.stop_reason && <div data-testid="mcp-stop"><Notice tone="amber">{scanStop("mcp_scan", s.stop_reason, s.auth_type, s.endpoint_url) || <>The audit stopped: <span className="font-mono">{s.stop_reason}</span>. The run page shows what was done before it stopped.</>}</Notice></div>}
             {open === s.id && m.tools && <div className="overflow-x-auto"><table className="w-full text-left text-xs" data-testid="mcp-tools">
               <thead className="text-slate-500"><tr><th className="py-1.5 pr-3">Tool</th><th className="pr-3">Parameters</th><th className="pr-3">Checks</th><th>Description (untrusted, as listed by the server)</th></tr></thead>
               <tbody>{m.tools.map((t: any) => <tr key={t.name} className="border-t border-white/5 align-top">

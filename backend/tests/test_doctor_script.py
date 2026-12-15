@@ -24,6 +24,10 @@ case "$1 $2" in
     [ -n "${FAKE_NO_DAEMON:-}" ] && exit 1
     case "$3" in *ServerVersion*) echo 28.0.1 ;; *DockerRootDir*) echo "$FAKE_ROOT" ;; esac ;;
   "image inspect") [ -n "${FAKE_IMAGE_CREATED:-}" ] && echo "$FAKE_IMAGE_CREATED" || exit 1 ;;
+  "volume ls") [ -n "${FAKE_VOLUME:-}" ] && echo "$FAKE_VOLUME"; exit 0 ;;
+  "ps -aq") [ -n "${FAKE_VOLUME:-}" ] && echo c0ffee; exit 0 ;;
+  "ps -a") [ -n "${FAKE_VOLUME:-}" ] && printf 'redwitness-db-1\nredwitness-backend-1\n'; exit 0 ;;
+  "logs --tail") printf '%b' "${FAKE_BACKEND_LOG:-}" ;;
   "compose -p")
     case "$4" in
       ps) printf '%b' "${FAKE_PS:-}" ;;
@@ -34,7 +38,9 @@ case "$1 $2" in
      echo "unexpected docker call: $*" >&2; exit 99 ;;
 esac
 """
-FAKE_CURL = '#!/usr/bin/env bash\nprintf "%s" "${FAKE_HTTP:-200}"\n'
+FAKE_CURL = ('#!/usr/bin/env bash\ncase "$*" in *"/api/"*) printf "%s" "${FAKE_API_HTTP:-${FAKE_HTTP:-200}}" ;; '
+             '*) printf "%s" "${FAKE_HTTP:-200}" ;; esac\n')
+DB_REFUSED = 'psycopg.OperationalError: connection failed: FATAL:  password authentication failed for user "redwitness"\n'
 
 
 def _exe(path: Path, text: str):
@@ -48,6 +54,7 @@ def doctor(tmp_path):
     (app / "scripts").mkdir(parents=True)
     (app / "frontend").mkdir()
     shutil.copy(ROOT / "scripts" / "doctor.sh", app / "scripts" / "doctor.sh")
+    shutil.copy(ROOT / "scripts" / "db-check.sh", app / "scripts" / "db-check.sh")
     (app / "docker-compose.yml").write_text("name: redwitness\n")
     (app / "frontend" / "package.json").write_text('{\n  "name": "x",\n  "version": "1.0.0"\n}\n')
     bin_ = tmp_path / "bin"
@@ -76,7 +83,7 @@ def doctor(tmp_path):
 def test_a_healthy_install_passes(doctor):
     code, out = doctor(FAKE_PS=PS_HEALTHY)
     assert code == 0, out
-    assert "✓ backend: running, healthy" in out and "✓ Running version 1.0.0" in out and "Web UI answers on http://localhost:3999" in out
+    assert "✓ backend: running, healthy" in out and "✓ Running version 1.0.0" in out and "Web UI and its API answer on http://localhost:3999" in out
     assert "Everything looks fine." in out or "No problems" in out
 
 
@@ -95,6 +102,7 @@ def test_it_only_reads(doctor):
     ({"FAKE_PS": "db running healthy\nbackend exited \nfrontend running healthy\n"}, "backend: exited"),
     ({"FAKE_PS": "db running healthy\nbackend running unhealthy\nfrontend running healthy\n"}, "backend: unhealthy"),
     ({"FAKE_PS": PS_HEALTHY, "FAKE_HTTP": "502"}, "Web UI does not answer"),
+    ({"FAKE_PS": PS_HEALTHY, "FAKE_API_HTTP": "500"}, "but its API does not (HTTP 500): signing in will fail"),
     ({"FAKE_PS": PS_HEALTHY, "FAKE_FREE_MB": "1500"}, "Free disk space for Docker: 1500 MB"),
     ({"FAKE_PS": "", "FAKE_SS": "State Recv-Q Send-Q Local\nLISTEN 0 0 127.0.0.1:3999\n"}, "port 3999 is taken"),
 ])
@@ -114,6 +122,28 @@ def test_each_problem_fails_with_a_fix(doctor, fake, expect):
 def test_configuration_problems_fail(doctor, env_text, expect):
     code, out = doctor(env_text=env_text, FAKE_PS=PS_HEALTHY)
     assert code == 1 and expect in out, out
+
+
+def test_a_database_from_an_earlier_install_is_named_with_both_ways_out(doctor):
+    """A new .env next to the database of an earlier install: the backend restarts with 'password authentication failed'. The doctor says why
+    and how to keep the data or start from scratch, instead of 'still starting', and it only reads."""
+    ps = "db running healthy\nbackend restarting starting\nfrontend running healthy\n"
+    code, out = doctor(FAKE_PS=ps, FAKE_VOLUME="redwitness_pgdata", FAKE_BACKEND_LOG=DB_REFUSED, FAKE_API_HTTP="500")
+    assert code == 1, out
+    assert "✗ backend: the database refuses the password in .env" in out and "still starting" not in out, out
+    assert "copy the earlier install's .env to" in out and "docker rm -f redwitness-backend-1 redwitness-db-1" in out and "docker volume rm redwitness_pgdata" in out, out
+    calls = "\n".join(c for c in doctor.log.read_text().splitlines() if c != "compose up --help")   # reading the help text changes nothing
+    assert "volume ls" in calls and "logs --tail" in calls
+    for verb in (" up", " down", " stop", "rm -f", "volume rm", " build", " pull", " restart", "prune"):
+        assert verb not in calls, verb
+
+
+def test_a_restarting_backend_for_another_reason_keeps_the_plain_message(doctor):
+    ps = "db running healthy\nbackend restarting \nfrontend running healthy\n"
+    code, out = doctor(FAKE_PS=ps, FAKE_VOLUME="redwitness_pgdata", FAKE_BACKEND_LOG="ValueError: something else\n")
+    assert code == 1 and "backend: restarting" in out and "refuses the password" not in out, out
+    code, out = doctor(FAKE_PS=ps, FAKE_BACKEND_LOG=DB_REFUSED)            # no database volume at all: nothing to explain
+    assert code == 1 and "backend: restarting" in out and "refuses the password" not in out, out
 
 
 def test_warnings_do_not_fail(doctor):
@@ -141,7 +171,8 @@ def test_no_secret_from_env_is_printed(doctor):
 @pytest.mark.skipif(not shutil.which("shellcheck") and not (Path(os.sys.prefix) / "bin" / "shellcheck").exists(), reason="shellcheck not installed")
 def test_shellcheck_is_clean():
     sc = shutil.which("shellcheck") or str(Path(os.sys.prefix) / "bin" / "shellcheck")
-    p = subprocess.run([sc, "-S", "warning", str(ROOT / "scripts" / "doctor.sh"), str(ROOT / "packaging" / "deb" / "redwitness"), str(ROOT / "install.sh")],
+    p = subprocess.run([sc, "-S", "warning", str(ROOT / "scripts" / "doctor.sh"), str(ROOT / "scripts" / "db-check.sh"), str(ROOT / "packaging" / "deb" / "redwitness"),
+                        str(ROOT / "install.sh")],
                        capture_output=True, text=True)
     assert p.returncode == 0, p.stdout
 

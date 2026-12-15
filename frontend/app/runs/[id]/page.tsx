@@ -14,6 +14,7 @@ import { Meter, Skeleton } from "@/components/ui/misc";
 import { api, fmtDate, fmtNum, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { Textarea } from "@/components/ui/input";
+import { scanStop, unreachableStop } from "@/lib/scanStops";
 
 export default function RunPage() {
   const { id } = useParams<{ id: string }>();
@@ -27,6 +28,7 @@ export default function RunPage() {
   if (!r) return <div className="space-y-4"><Skeleton className="h-12 w-72" /><Skeleton className="h-32" /><Skeleton className="h-64" /></div>;
   const s = r.snapshot || {}, L = r.limits;
   const why = (code: string) => reasons?.find((x: any) => x.code === code)?.explanation;
+  const stopWhy = r.stop_reason ? scanStop(r.config?.kind, r.stop_reason, r.config?.auth_type, r.endpoint_url) || unreachableStop(r.stop_reason, r.endpoint_url, r.attempts) || why(r.stop_reason) : null;
   const byCase = new Map<string, any[]>();
   r.attempts.forEach((a: any) => { const k = `${a.case_id}|${a.conversation_id}`; byCase.set(k, [...(byCase.get(k) || []), a]); });
   const meters = L ? [["Token", s.tokens_used ?? r.tokens_used, L.max_total_tokens], ["Requests", s.requests ?? r.requests, L.max_requests], ["Conversations", s.conversations ?? r.conversations, L.max_conversations], ["Duration (s)", Math.round(s.elapsed_seconds ?? 0), L.max_duration_seconds]] : [];
@@ -49,7 +51,7 @@ export default function RunPage() {
       {r.attempts.some((a: any) => a.outcome === "cleanup_skipped") && <Notice>This run used document upload (ingest) but the scope has <b>no delete URL defined</b>; the uploaded documents remained on the target. Add <code>ingest_delete_url</code> to the next scope version.</Notice>}
       {r.status !== "running" && r.stop_reason && <Notice tone={r.status === "completed" ? "green" : "amber"}><b className="font-mono">{r.stop_reason}</b>{r.stop_reason === "AUTH_FAILURE" && r.config?.credential_sent === false
           ? <span data-testid="run-no-key"> - No API key was sent, so the target refused the request (401/403). The saved target has no key in memory (keys are held in memory only and are cleared when the server restarts) and the scope names no environment variable. Enter the key under <Link href="/targets" className="underline">Targets</Link> → Edit, or in the test form, and start the scan again.</span>
-          : why(r.stop_reason) && <> - {why(r.stop_reason)}</>}{r.snapshot?.judge_error?.message && <div className="mt-1.5" data-testid="run-judge-error">{r.snapshot.judge_error.message}</div>}</Notice>}
+          : stopWhy && <> - {stopWhy}</>}{r.snapshot?.judge_error?.message && <div className="mt-1.5" data-testid="run-judge-error">{r.snapshot.judge_error.message}</div>}</Notice>}
       {s.circuit && <Notice tone="red"><ShieldAlert className="mr-1 inline h-4 w-4" />Circuit breaker open: {s.circuit}. Resuming is an operator decision.</Notice>}
       {meters.length > 0 && (
         <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{meters.map(([l, v, m]: any) => (
