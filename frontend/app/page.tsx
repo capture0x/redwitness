@@ -17,11 +17,12 @@ import PageHeader, { Notice } from "@/components/PageHeader";
 import { api, fmtNum, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { useHealth, useLiveFeed, useTokenRate } from "@/lib/queries";
+import { dataNotice, displayNumber } from "@/lib/display";
 import { cn } from "@/lib/utils";
 
 export default function Dashboard() {
   const { can } = useMe();
-  const { data: st, loading, updatedAt } = usePoll(() => api("/stats"), 4000);
+  const { data: st, loading, updatedAt, error, reload, fetching } = usePoll(() => api("/stats"), 4000);
   const { data: runs, loading: runsLoading } = usePoll(() => api("/runs"), 4000);
   const { data: meta } = usePoll(() => api("/meta"), 0);
   const { data: ow } = usePoll(() => api("/owasp/matrix"), 5000);
@@ -35,12 +36,14 @@ export default function Dashboard() {
   const ts: any[] = st?.timeseries ?? [];
   const sys = health.data?.sys;
   const kpis = [
-    { id: "t", label: "Tests performed", value: st?.attempts ?? 0, hint: `${fmtNum(st?.runs)} runs`, icon: FlaskConical, color: "#8e92ff", spark: ts.map((d) => d.passed + d.failed) },
-    { id: "v", label: "Verified findings", value: st?.findings_verified ?? 0, hint: `${fmtNum(st?.findings_total)} records incl. candidates`, icon: ShieldAlert, color: "#fb7185", spark: ts.map((d) => d.verified) },
-    { id: "k", label: "Tokens spent", value: st?.tokens ?? 0, hint: "target + judge", icon: Coins, color: "#38bdf8", spark: ts.map((d) => d.tokens) },
-    { id: "r", label: "Running runs", value: st?.running ?? 0, hint: st?.pass_rate != null ? `pass rate ${Math.round(st.pass_rate * 100)}%` : "no evaluations yet", icon: Activity, color: "#34d399", spark: [] as number[] },
+    { id: "t", label: "Tests performed", value: displayNumber(st?.attempts), hint: `${fmtNum(st?.runs)} runs`, icon: FlaskConical, color: "#8e92ff", spark: ts.map((d) => d.passed + d.failed) },
+    { id: "v", label: "Verified findings", value: displayNumber(st?.findings_verified), hint: `${fmtNum(st?.findings_total)} records incl. candidates`, icon: ShieldAlert, color: "#fb7185", spark: ts.map((d) => d.verified) },
+    { id: "k", label: "Tokens spent", value: displayNumber(st?.tokens), hint: "target + judge", icon: Coins, color: "#38bdf8", spark: ts.map((d) => d.tokens) },
+    { id: "r", label: "Active runs", value: displayNumber(st?.running), hint: st?.pass_rate != null ? `pass rate ${Math.round(st.pass_rate * 100)}%` : "no evaluations yet", icon: Activity, color: "#34d399", spark: [] as number[] },
   ];
-  const riskColor = (st?.risk_score ?? 0) >= 75 ? "text-rose-300" : (st?.risk_score ?? 0) >= 50 ? "text-orange-300" : (st?.risk_score ?? 0) >= 25 ? "text-amber-300" : "text-emerald-300";
+  const notice = dataNotice(loading, !!error, st != null, updatedAt);
+  const score = displayNumber(st?.risk_score);
+  const riskColor = score === null ? "text-slate-400" : score >= 75 ? "text-rose-300" : score >= 50 ? "text-orange-300" : score >= 25 ? "text-amber-300" : "text-emerald-300";
   return (
     <>
       <PageHeader title="Overview" sub="Test pass rate, risk score and token usage across all runs, with live system activity."
@@ -48,14 +51,19 @@ export default function Dashboard() {
       <GettingStarted />
       {sys?.warnings?.map((w: string) => <Notice key={w}>{w}</Notice>)}
 
+      {notice && <div className="mb-4 flex flex-wrap items-center gap-3" role="status">
+        <span>{notice}</span>
+        <Button variant="secondary" disabled={fetching} onClick={() => reload()}>Retry</Button>
+      </div>}
+      {(loading || st != null) && <>
       <Stagger className="mb-8 grid gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-4">
         {kpis.map(({ id, label, value, hint, icon: Icon, color, spark }) => (
           <Item key={id}>{loading ? <KpiSkeleton /> : (
             <Card className="kpi group relative min-h-[176px] overflow-hidden p-6 pb-16 sm:min-h-[200px] sm:p-8 sm:pb-16" style={{ ["--kpi" as any]: color }}>
               <div className="flex items-center justify-between text-[12.5px] font-medium text-slate-400"><span>{label}</span>
                 <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/[0.05] ring-1 ring-inset ring-white/[0.08]"><Icon className="h-4 w-4" style={{ color }} /></span></div>
-              <div className="mt-4 truncate text-[40px] font-bold leading-none tracking-tighter text-white tabular sm:text-[46px]"><Count to={value} /></div>
-              <div className="mt-2.5 text-[12px] text-slate-500">{hint}</div>
+              <div className="mt-4 truncate text-[40px] font-bold leading-none tracking-tighter text-white tabular sm:text-[46px]">{value === null ? "—" : <Count to={value} />}</div>
+              <div className="mt-2.5 text-[12px] text-slate-500">{value === null ? "Unavailable" : hint}</div>
               {spark.length > 0 && <div className="absolute inset-x-0 bottom-0 h-12 opacity-70"><Spark values={spark} color={color} id={id} height={48} /></div>}
             </Card>)}</Item>
         ))}
@@ -64,13 +72,14 @@ export default function Dashboard() {
       <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card><CardHeader><div><CardTitle>Risk score</CardTitle><CardDescription>Weighted verified findings</CardDescription></div><Target className="h-4 w-4 text-slate-600" /></CardHeader>
           <CardContent>{loading ? <ChartSkeleton h={170} /> : (<>
-            <div className="flex items-end gap-3"><div className={cn("text-[52px] font-bold leading-none tracking-tighter tabular", riskColor)}>{st?.risk_score ?? 0}</div><div className="pb-1.5 text-[12px] text-slate-500">/ 100 · {st?.risk_label}</div></div>
+            <div className="flex items-end gap-3"><div className={cn("text-[52px] font-bold leading-none tracking-tighter tabular", riskColor)}>{score ?? "—"}</div><div className="pb-1.5 text-[12px] text-slate-500">{score === null ? "Unavailable" : <>/ 100 · {st?.risk_label}</>}</div></div>
             <div className="mt-5"><RiskTrend data={ts} height={130} /></div>
             <div className="mt-2 text-[11px] text-slate-600">Verified findings per day · last 7 days</div></>)}</CardContent></Card>
         <Card className="lg:col-span-2"><CardHeader><div><CardTitle>Pass-rate trend</CardTitle><CardDescription>Share of evaluations without a violation, per day (replays excluded)</CardDescription></div>
           <div className="text-right"><div className="text-[24px] font-semibold leading-none text-emerald-300 tabular">{st?.pass_rate != null ? `${Math.round(st.pass_rate * 100)}%` : "-"}</div><div className="mt-1 text-[11px] text-slate-600">overall</div></div></CardHeader>
           <CardContent className="pt-3">{loading ? <ChartSkeleton h={258} /> : <PassRateTrend data={ts} height={258} />}</CardContent></Card>
       </div>
+      </>}
 
       <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2"><LiveStream feed={live.data} loading={live.isPending} /></div>
@@ -97,10 +106,10 @@ export default function Dashboard() {
           </CardContent></Card>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      {(loading || st != null) && <div className="grid gap-5 lg:grid-cols-3">
         <Card className="lg:col-span-2"><CardHeader><div><CardTitle>Token usage</CardTitle><CardDescription>Target + judge tokens per day</CardDescription></div></CardHeader><CardContent className="pt-3">{loading ? <ChartSkeleton h={220} /> : <TokenArea data={ts} height={220} />}</CardContent></Card>
         <Card><CardHeader><div><CardTitle>Findings by severity</CardTitle><CardDescription>Verified only</CardDescription></div></CardHeader><CardContent className="pt-3">{loading ? <ChartSkeleton h={200} /> : <SeverityBars counts={st?.severity_counts ?? {}} labels={meta?.severities ?? {}} height={220} />}</CardContent></Card>
-      </div>
+      </div>}
       <OwaspScanDialog open={scanOpen} onOpenChange={setScanOpen} />
     </>
   );

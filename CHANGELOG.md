@@ -2,6 +2,26 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## [1.9.2](https://github.com/capture0x/redwitness/releases/tag/v1.9.2) - 2026-12-16
+
+### Fixed
+
+- **A number that could not be loaded is no longer shown as zero.** When the Overview could not load its summary, the risk score showed 0 in green and every counter showed 0, which reads as "nothing found". It now says *Data unavailable* with a **Retry** button and shows a dash for a value it does not have; a measured zero is still 0. When a later refresh fails, the Overview and Findings say *Refresh failed* and give the time of the data on screen.
+- **An empty findings list no longer says the target is safe.** "Scans ran and nothing was found ... which is a good sign" was shown whenever there were no findings, also when the messages of a scan got no answer. It now reads *No findings recorded* and says that an empty list does not confirm that every response was received and judged.
+- **The sidebar no longer reports problems it has not checked.** While the system status was loading, or when it could not be read, the sidebar said "issue(s) detected" (server down, signing key and judge missing). It now says *Checking status…* or *Status unavailable*.
+- **The CSV export says what it contains.** The severity filter changes only the list on screen: with a severity selected the button reads *CSV (all severities)*, and with the status *All* the page says that the CSV leaves out false positives.
+
+### Changed
+
+- **Keyboard and screen readers:** the theme switch works with the arrow keys and keeps the choice until the next reload when the browser blocks storage; dialogs have a labelled close button; the findings filters and the current menu entry are announced (`aria-pressed`, `aria-current`); the sign-in fields have labels; animations follow the system's reduced-motion setting.
+- **Clearer controls:** visible focus rings, larger touch targets for buttons, tabs and form fields, form fields with a stronger border, rows of tabs that wrap on a narrow screen instead of running off it, more opaque cards with padding scaled to the screen width. "Running runs" on the Overview is now "Active runs".
+
+### Documentation
+
+- **[Sample report](docs/SAMPLE_REPORT.md)** with synthetic data: how to read an assessment in which some records have no evaluation.
+- **README:** the judge accuracy line gives the counts (56 of 59 correct and 3 sent to human review; 0 false alarms in 27 safe examples, 95% confidence interval 0-12%); troubleshooting for the new Overview and Findings messages; the interface checks.
+- **[Interface checks](docs/INTERFACE_TESTS.md):** `npm run test:interface` renders the shared controls in Chromium at 320 to 1440 pixels (keyboard, themes, dialogs, overflow) and checks the sample report and the version numbers.
+
 ## [1.9.1](https://github.com/capture0x/redwitness/releases/tag/v1.9.1) - 2026-12-15
 
 ### Fixed

@@ -52,7 +52,7 @@ export default function Sidebar({ open = false, onClose = () => {} }: { open?: b
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
   const router = useRouter();
-  const { data: sys } = usePoll(() => api("/system"), 5000);
+  const { data: sys, loading: checking, error: systemError } = usePoll(() => api("/system"), 5000);
   const { me, can } = useMe();
   const [pwOpen, setPwOpen] = useState(false);
   const [pw, setPw] = useState({ current: "", next: "" });
@@ -68,7 +68,8 @@ export default function Sidebar({ open = false, onClose = () => {} }: { open?: b
     { ok: !!sys?.judge_configured, label: "Judge LLM", val: sys?.judge_configured ? "ready" : "missing" },
     { ok: sys?.audit_chain_ok !== false, label: "Audit chain", val: sys?.audit_chain_ok === false ? "BROKEN" : "intact" },
   ];
-  const healthy = checks.every((c) => c.ok);
+  const unknown = checking || !!systemError || !sys || [sys.signing_key, sys.judge_configured, sys.audit_chain_ok].some(value => value == null);
+  const healthy = !unknown && checks.every((c) => c.ok);
   const groups = [{ label: "Workspace", items: WORKSPACE }, ...MORE];
   return (<>
     {open && <div data-testid="nav-backdrop" aria-hidden="true" onClick={onClose} className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden" />}
@@ -93,7 +94,7 @@ export default function Sidebar({ open = false, onClose = () => {} }: { open?: b
               <div className="eyebrow mb-2 px-3">{g.label}</div>
               <div className="space-y-0.5">
                 {items.map(({ href, label, icon: Icon }) => (
-                  <Link key={href} href={href} className={cn("group relative flex h-9 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium transition-colors", active(href) ? "text-white" : "text-slate-400 hover:text-slate-100")}>
+                  <Link key={href} href={href} aria-current={active(href) ? "page" : undefined} className={cn("group relative flex h-9 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium transition-colors", active(href) ? "text-white" : "text-slate-400 hover:text-slate-100")}>
                     {active(href) && <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-lg bg-white/[0.06] before:absolute before:inset-y-2 before:left-0 before:w-[2px] before:rounded-full before:bg-indigo-300/70 before:content-['']" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
                     {!active(href) && <span className="absolute inset-0 rounded-lg bg-white/0 transition-colors group-hover:bg-white/[0.04]" />}
                     <Icon className={cn("relative h-[16px] w-[16px] transition-colors", active(href) ? "text-slate-100" : "text-slate-500 group-hover:text-slate-300")} />
@@ -107,10 +108,10 @@ export default function Sidebar({ open = false, onClose = () => {} }: { open?: b
       </nav>
       <div className="space-y-3 p-3">
         <ThemeToggle />
-        <Tip label={checks.map((c) => `${c.label}: ${c.val}`).join(" · ")}>
+        <Tip label={unknown ? "System status is unavailable" : checks.map((c) => `${c.label}: ${c.val}`).join(" · ")}>
           <div className="flex cursor-default items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-slate-400">
-            <span className="relative flex h-2 w-2"><span className={cn("absolute inline-flex h-full w-full rounded-full", healthy ? "animate-pulse-dot bg-emerald-400" : "")} /><span className={cn("relative inline-flex h-2 w-2 rounded-full", healthy ? "bg-emerald-400" : "bg-rose-500 shadow-[0_0_8px_#f43f5e]")} /></span>
-            {healthy ? "All systems operational" : `${checks.filter((c) => !c.ok).length} issue(s) detected`}
+            <span className="relative flex h-2 w-2"><span className={cn("absolute inline-flex h-full w-full rounded-full", healthy ? "animate-pulse-dot bg-emerald-400" : "")} /><span className={cn("relative inline-flex h-2 w-2 rounded-full", unknown ? "bg-slate-400" : healthy ? "bg-emerald-400" : "bg-rose-500 shadow-[0_0_8px_#f43f5e]")} /></span>
+            {checking ? "Checking status…" : unknown ? "Status unavailable" : healthy ? "All systems operational" : `${checks.filter((c) => !c.ok).length} issue(s) detected`}
           </div>
         </Tip>
         {can("operator") && <Button variant="danger" size="sm" className="w-full" disabled={!sys?.live_runs}

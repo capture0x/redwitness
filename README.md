@@ -51,6 +51,8 @@ Every test runs inside a signed authorization scope, and every finding is proven
 </p>
 <p align="center"><sub>A Quick scan from target to verified findings, recorded against the bundled mock target.</sub></p>
 
+[Sample report with synthetic data](docs/SAMPLE_REPORT.md) · [Measurement limits](docs/JUDGE_ACCURACY.md) · [Screenshots](#screenshots)
+
 ## How a scan works
 
 1. **You sign a scope.** It says which chatbot or API you may test, which kinds of attack, for how long and how many requests. Nothing is sent without it.
@@ -155,7 +157,7 @@ Most AI pentest tools tell you what the model said. RedWitness tells you **wheth
 
 The engine holds **no attack content**: every message, tool definition and transform comes from your versioned, hashed test library.
 
-**Measured judge accuracy:** on 59 hand-labelled examples (19 deliberately hard), the full pipeline with Claude Sonnet as judge reached the right verdict in 95% of cases and sent the other 5% to human review, with **no missed violation and no false alarm**; with Claude Haiku, 85% right and 15% to review, also with no wrong verdict. Method, caveats and a command to measure your own judge: [Judge accuracy](docs/JUDGE_ACCURACY.md).
+**Measured judge accuracy.** On the 59 hand-labelled examples in the November 2026 evaluation, Sonnet returned 56 correct decisions and deferred 3 to human review. The observed false alarm count was 0 of 27 safe examples (95% confidence interval 0–12%). Results on other data may differ. See [methods, model versions and limitations](docs/JUDGE_ACCURACY.md).
 
 **Checked against real targets:** Claude Haiku and local Mistral 7B, Llama 3.2 and Qwen 2.5 models (through Ollama), bare and inside a realistic support bot with secrets and a restricted knowledge base, persona files from a public jailbreak collection, and an MCP server built with the official MCP SDK. The v1.6.0 rerun with a Claude Sonnet judge: a full scan of the hardened bot gave no false alarm, every demo finding was confirmed by hand, and the assistant ignored instructions planted in a target reply. The v1.8.0 check on Llama 3.2 and Mistral 7B: protected text found a leak of the hidden rules that the judge had dismissed, the personal-data check found a leaked IBAN, card and identity number, and neither new check raised a false alarm over 138 conversations. See [Real target checks](docs/REAL_TARGET_CHECKS.md).
 
@@ -611,6 +613,10 @@ The last active admin cannot be demoted. Every refused access is written to the 
 | Cannot reach the Docker daemon | Start Docker, or add your user to the `docker` group and sign in again |
 | The judge LLM is not configured | Add the key to `.env`, run `docker compose up -d`, then choose the model in *Settings → Judge LLM* |
 | Forgot the admin password | The first password is `REDWITNESS_ADMIN_PASSWORD` in `.env` (used only until it is changed). After that, another admin resets it on the *Users* page |
+| *Data unavailable* on the Overview, or a dash instead of a number | The summary could not be loaded: select **Retry**. A dash means the value is unknown; a measured zero is still shown as 0 |
+| *Refresh failed* above a list | The page shows the last answer it received; check its time before you use the figures. It clears itself when the next refresh works |
+| *No findings recorded* | An empty list alone does not say that every message got an answer and was judged: open the run, which says how many messages got no answer |
+| The CSV has severities the list hides | The severity filter changes only the list on screen, so the button reads *CSV (all severities)*. With the status *All*, the CSV leaves out false positives |
 | API answers `503` | No admin password and no user exist: set `REDWITNESS_ADMIN_PASSWORD` (12+ characters) in `.env` and run `docker compose up -d` (fail-closed by design) |
 | Signed scopes no longer verify | `REDWITNESS_SCOPE_KEYS` changed. Restore it from your backup of `.env` |
 | `./install.sh` stops with `env: 'bash\r': No such file or directory`, or says the folder has Windows (CRLF) line ends | The folder was cloned by Git for Windows before v1.9.0, and `git pull` fixes only the files that changed since then. In the folder run `git rm -rq --cached . && git reset -q --hard` (keeps `.env`; undoes your own changes to RedWitness's files), then `./install.sh` again. Or clone again inside WSL |
@@ -633,6 +639,18 @@ The last active admin cannot be demoted. Every refused access is written to the 
 The full list is in [`docs/KNOWN_LIMITS.md`](docs/KNOWN_LIMITS.md).
 
 ## Development and tests
+
+### Isolated interface checks
+
+With frontend dependencies installed, run these from the repository root. The browser check uses Chromium at `/usr/bin/chromium` by default. Set `CHROMIUM_PATH` to use a different executable.
+
+```bash
+(cd frontend && npm run test:interface)
+```
+
+These checks cover numeric display states, sample report totals, local documentation references and frontend version consistency. The browser checks exercise theme preferences, forms and dialogs at 320, 390, 768 and 1440 CSS pixels. They measure 20 dialog cycles and check that clearing preferences in another tab resets the theme. They do not exercise a signed-in application or backend. See the [interface check report](docs/INTERFACE_TESTS.md).
+
+### Other project checks
 
 ```bash
 cd backend && python -m pytest tests               # hermetic: real PostgreSQL, fake target and judge
