@@ -6,15 +6,18 @@ import { CompareChart, CompareTable, Leaderboard } from "@/components/BenchmarkV
 import PageHeader, { Notice } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/misc";
+import { DataNotice } from "@/components/ListDisplay";
 import { api, fmtDate, usePoll } from "@/lib/api";
 
 export default function BenchmarkPage() {
   const { id } = useParams<{ id: string }>();
-  const { data: b, error } = usePoll(() => api(`/benchmarks/${id}`), 2500, [id]);
-  if (error) return <Notice tone="red">{error}</Notice>;
+  const benchQuery = usePoll(() => api(`/benchmarks/${id}`), 2500, [id]);
+  const { data: b, error } = benchQuery;
+  if (!b && error) return <Notice tone="red">{error}</Notice>;          // loaded before: stays on screen with a notice below
   if (!b) return <div className="space-y-4"><Skeleton className="h-12 w-72" /><Skeleton className="h-40" /><Skeleton className="h-72" /></div>;
   return (
     <>
+      <DataNotice query={benchQuery} />
       <Link href="/benchmarks" className="mb-3 inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-300"><ArrowLeft className="h-3 w-3" />All benchmarks</Link>
       <PageHeader title={b.label} sub={`${b.targets.length} targets · same test set, same limits and replay settings · started ${fmtDate(b.created_at)} by ${b.created_by}`}
         right={<Badge tone={b.status === "completed" ? "green" : b.status === "running" ? "blue" : "amber"}>{b.status}</Badge>} />

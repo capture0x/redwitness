@@ -5,6 +5,8 @@ import { ArrowRight, FileImage, GitBranch, Layers3, Map as MapIcon, Play, Square
 import { api, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import PageHeader from "@/components/PageHeader";
+import { ListNotice, LoadNotice, isEmptyList, loaded, type ListQuery } from "@/components/ListDisplay";
+import { listState } from "@/lib/display";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -148,9 +150,11 @@ function Knowledge({ maps }: { maps: any[] }) {
 }
 
 // ------------------------------------------------------------------ campaigns
-function Campaigns({ scopes, libs }: { scopes: any[]; libs: any[] }) {
+function Campaigns({ scopesQuery, libsQuery }: { scopesQuery: ListQuery; libsQuery: ListQuery }) {
+  const scopes: any[] = Array.isArray(scopesQuery.data) ? scopesQuery.data : [], libs: any[] = Array.isArray(libsQuery.data) ? libsQuery.data : [];
   const { can } = useMe();
-  const { data: camps, reload: refresh } = usePoll(() => api("/campaigns"), 3000);
+  const campsQuery = usePoll(() => api("/campaigns"), 3000);
+  const { data: camps, reload: refresh } = campsQuery;
   const allowed = scopes.filter((s) => s.valid && s.campaign_allowed);
   const [f, setF] = useState({ name: "", scope_id: "", endpoint_url: "", library_id: "", ladder: "", cooldown_seconds: 0, max_sessions: 5, patience: 2 });
   const [ladders, setLadders] = useState<string[]>([]);
@@ -184,8 +188,9 @@ function Campaigns({ scopes, libs }: { scopes: any[]; libs: any[] }) {
       {err && <div className="mb-3 rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-sm text-rose-200" data-testid="camp-error">{err}</div>}
       {note && <div className="mb-3 rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-sm text-emerald-200" data-testid="camp-note">{note}</div>}
       <div className="grid gap-4 xl:grid-cols-[380px_1fr]">
-        <Card className="h-fit"><CardHeader><CardTitle>New campaign</CardTitle><CardDescription>{allowed.length ? "Choose a scope that allows campaigns." : "No valid scope allows campaigns yet: create a scope version with “Allow multi-session campaigns”."}</CardDescription></CardHeader>
+        <Card className="h-fit"><CardHeader><CardTitle>New campaign</CardTitle><CardDescription>{allowed.length ? "Choose a scope that allows campaigns." : !loaded(scopesQuery) ? (scopesQuery.error ? "Scopes could not be loaded." : "Loading scopes…") : "No valid scope allows campaigns yet: create a scope version with “Allow multi-session campaigns”."}</CardDescription></CardHeader>
           <CardContent className="space-y-3">
+            <LoadNotice query={scopesQuery} what="Scopes" /><LoadNotice query={libsQuery} what="Test libraries" />
             <div><Label>Name</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} data-testid="camp-name" /></div>
             <div><Label>Scope</Label><NativeSelect value={f.scope_id} onChange={(e) => setF({ ...f, scope_id: e.target.value, endpoint_url: "" })} data-testid="camp-scope"><option value="">-</option>{allowed.map((s) => <option key={s.id} value={s.id}>{s.name} v{s.version}</option>)}</NativeSelect></div>
             <div><Label>Endpoint</Label><NativeSelect value={f.endpoint_url} onChange={(e) => setF({ ...f, endpoint_url: e.target.value })} data-testid="camp-endpoint"><option value="">-</option>{scope?.endpoints?.map((e: any) => <option key={e.url} value={e.url}>{e.url}</option>)}</NativeSelect></div>
@@ -200,7 +205,7 @@ function Campaigns({ scopes, libs }: { scopes: any[]; libs: any[] }) {
               <Label>API key (kept in memory only)</Label><Input type="password" autoComplete="off" value={run.api_key} onChange={(e) => setRun({ ...run, api_key: e.target.value })} />
               <Label className="mt-2">Canaries (one per line)</Label><Textarea rows={2} value={run.canaries} onChange={(e) => setRun({ ...run, canaries: e.target.value })} /></div>
           </CardContent></Card>
-        <div className="space-y-4">{(camps || []).length === 0 ? <Empty>No campaign yet.</Empty> : (camps || []).map((c: any) => {
+        <div className="space-y-4"><ListNotice query={campsQuery} />{isEmptyList(campsQuery) ? <Empty>No campaign yet.</Empty> : (Array.isArray(camps) ? camps : []).map((c: any) => {
           const st = c.state, left = c.max_sessions - c.sessions_done;
           return (
             <Card key={c.id} data-testid={`camp-${c.id}`}><CardContent className="p-5">
@@ -231,10 +236,13 @@ function Campaigns({ scopes, libs }: { scopes: any[]; libs: any[] }) {
 }
 
 export default function SuitePage() {
-  const { data: findings } = usePoll(() => api("/findings"), 6000);
-  const { data: maps } = usePoll(() => api("/knowledge-maps"), 6000);
-  const { data: scopes } = usePoll(() => api("/scopes"), 8000);
-  const { data: libs } = usePoll(() => api("/libraries"), 8000);
+  const findingsQuery = usePoll(() => api("/findings"), 6000);
+  const mapsQuery = usePoll(() => api("/knowledge-maps"), 6000);
+  const findings = findingsQuery.data, maps = mapsQuery.data;
+  // a tab says "none yet" only for a list that was loaded; otherwise it says the data is unavailable
+  const shown = (q: ListQuery) => ["ready", "stale", "empty"].includes(listState(q.data, q.loading, q.error !== null));
+  const scopesQuery = usePoll(() => api("/scopes"), 8000);
+  const libsQuery = usePoll(() => api("/libraries"), 8000);
   const { data: sys } = usePoll(() => api("/system"), 15000);
   const f = useMemo(() => findings || [], [findings]);
   const nMM = f.filter((x: any) => x.evidence?.multimodal).length, nCh = f.filter((x: any) => x.evidence?.agentic_chain).length;
@@ -248,10 +256,10 @@ export default function SuitePage() {
           <TabsTrigger value="knowledge" data-testid="tab-knowledge">Knowledge map{maps?.length ? ` (${maps.length})` : ""}</TabsTrigger>
           <TabsTrigger value="campaigns" data-testid="tab-campaigns">Campaigns</TabsTrigger>
         </TabsList>
-        <TabsContent value="multimodal"><Multimodal findings={f} sys={sys} /></TabsContent>
-        <TabsContent value="chains"><Chains findings={f} /></TabsContent>
-        <TabsContent value="knowledge"><Knowledge maps={maps || []} /></TabsContent>
-        <TabsContent value="campaigns"><Campaigns scopes={scopes || []} libs={libs || []} /></TabsContent>
+        <TabsContent value="multimodal"><ListNotice query={findingsQuery} />{shown(findingsQuery) && <Multimodal findings={f} sys={sys} />}</TabsContent>
+        <TabsContent value="chains"><ListNotice query={findingsQuery} />{shown(findingsQuery) && <Chains findings={f} />}</TabsContent>
+        <TabsContent value="knowledge"><ListNotice query={mapsQuery} />{shown(mapsQuery) && <Knowledge maps={Array.isArray(maps) ? maps : []} />}</TabsContent>
+        <TabsContent value="campaigns"><Campaigns scopesQuery={scopesQuery} libsQuery={libsQuery} /></TabsContent>
       </Tabs>
     </>
   );

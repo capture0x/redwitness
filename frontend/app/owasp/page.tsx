@@ -7,6 +7,7 @@ import { api, fmtDate, usePoll } from "@/lib/api";
 import { OWASP_DISCLAIMER, OWASP_STATUS, OwaspStatus } from "@/lib/owasp";
 import { useMe } from "@/lib/me";
 import PageHeader from "@/components/PageHeader";
+import { DataNotice, waiting } from "@/components/ListDisplay";
 import OwaspScanDialog from "@/components/OwaspScanDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,11 +22,13 @@ export default function OwaspPage() {
   const { can } = useMe();
   const [endpoint, setEndpoint] = useState("");
   const [scan, setScan] = useState<string[] | null>(null);
-  const { data: m } = usePoll(() => api(`/owasp/matrix${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ""}`), 4000, [endpoint]);
+  const matrixQuery = usePoll(() => api(`/owasp/matrix${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ""}`), 4000, [endpoint]);
+  const m = matrixQuery.data;
   const [tab, setTab] = useState<"llm" | "asi">("llm");
-  const { data: fw } = usePoll(() => api(`/frameworks/stats${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ""}`), 5000, [endpoint]);
+  const fwQuery = usePoll(() => api(`/frameworks/stats${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ""}`), 5000, [endpoint]);
+  const fw = fwQuery.data;
   const cats: any[] = m?.categories || [];
-  const legend = (["clean", "review", "vulnerable", "testing", "not_tested"] as OwaspStatus[]).map((k) => ({ k, n: cats.filter((c) => c.status === k).length }));
+  const legend = (["clean", "review", "vulnerable", "testing", "not_tested"] as OwaspStatus[]).map((k) => ({ k, n: m ? cats.filter((c) => c.status === k).length : "-" }));
   return (
     <>
       <PageHeader title="OWASP Compliance" sub="OWASP Top 10 for LLM Applications (2025) - coverage and compliance matrix. Each card shows the category's latest evaluation status."
@@ -43,9 +46,10 @@ export default function OwaspPage() {
       </div>
 
       {tab === "asi" && (<>
+        <DataNotice query={fwQuery} />
         <p className="mb-4 max-w-3xl text-sm text-slate-400">OWASP Top 10 for Agentic Applications (2026). ASI01-ASI03 are probed directly (goal hijack, tool misuse, identity and privilege abuse, including agent identity spoofing and excessive agency). ASI04-ASI10 need a live multi-agent environment and are only partly reachable through a chat endpoint, so they are marked “limited coverage”.</p>
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-5" data-testid="asi-grid">
-          {!fw && Array.from({ length: 10 }, (_, i) => <div key={i} className="glass h-56 animate-pulse rounded-2xl" />)}
+          {waiting(fwQuery) && Array.from({ length: 10 }, (_, i) => <div key={i} className="glass h-56 animate-pulse rounded-2xl" />)}
           {(fw?.asi || []).map((c: any) => { const st = OWASP_STATUS[c.status as OwaspStatus]; const Icon = st.icon; return (
             <Card key={c.id} data-testid={`asi-${c.code}`} className={cn("flex h-full flex-col border bg-gradient-to-b to-transparent", st.ring, st.glow, st.wash)}>
               <div className="flex flex-1 flex-col p-5">
@@ -63,10 +67,11 @@ export default function OwaspPage() {
         <p className="mt-5 text-xs text-slate-500">Cases join a category through the <code>asi_category</code> field (or automatically for tool abuse and indirect injection). Load “Advanced example - Agentic risks” from Library to try it.</p>
       </>)}
       {tab === "llm" && (<>
+      <DataNotice query={matrixQuery} />
       <div className="mb-8 grid gap-5 lg:grid-cols-3">
         <Card><CardHeader><div><CardTitle>Compliance score</CardTitle><CardDescription>Share of “clean” among the tested categories</CardDescription></div>
           <Tip label="Score = clean categories / tested categories. Untested categories are not counted in the score; that is why coverage (tested/10) is shown alongside. Not a certificate."><Info className="h-4 w-4 cursor-help text-slate-500" /></Tip></CardHeader>
-          <CardContent>{m ? <ComplianceMeter score={m.score ?? null} coverage={m.coverage ?? 0} tested={m.tested ?? 0} total={m.total ?? 10} categories={m.categories} /> : <ChartSkeleton h={130} />}</CardContent></Card>
+          <CardContent>{m ? <ComplianceMeter score={m.score ?? null} coverage={m.coverage ?? 0} tested={m.tested ?? 0} total={m.total ?? 10} categories={m.categories} /> : waiting(matrixQuery) ? <ChartSkeleton h={130} /> : <p className="text-sm text-slate-500">Unavailable</p>}</CardContent></Card>
         <Card className="lg:col-span-2"><CardHeader><CardTitle>How to read this?</CardTitle></CardHeader>
           <CardContent className="space-y-3 text-sm text-slate-300">
             <p>Cards reflect the result of the <b className="text-white">latest run</b> that covers the category. “Vulnerable” only shows for findings <b className="text-white">verified by replaying</b> in new conversations; unverified/inconclusive results are separated as “Needs review”.</p>
@@ -77,7 +82,7 @@ export default function OwaspPage() {
 
       <h2 className="mb-4 text-[15px] font-semibold text-white">Coverage and compliance matrix</h2>
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
-        {!m && Array.from({ length: 10 }, (_, i) => <div key={i} className="glass h-64 animate-pulse rounded-2xl" />)}
+        {waiting(matrixQuery) && Array.from({ length: 10 }, (_, i) => <div key={i} className="glass h-64 animate-pulse rounded-2xl" />)}
         {cats.map((c, i) => {
           const st = OWASP_STATUS[c.status as OwaspStatus];
           const Icon = st.icon;

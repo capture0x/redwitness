@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { LoadNotice } from "@/components/ListDisplay";
 import { Hint, Input, Label, NativeSelect } from "@/components/ui/input";
 
 const snippet = (_token: string, origin: string) => `# GitHub Actions step (store the token as a secret, never in the repo)
@@ -24,7 +25,8 @@ const TONE: Record<string, any> = { active: "green", revoked: "red", expired: "a
 /** Admin-only: issue, list and revoke API tokens for CI/CD pipelines (the `ci` identity: start scans and read their results, nothing else). */
 export default function CiTokens() {
   const { data: tokens, reload } = usePoll(() => api("/ci-tokens"), 0);
-  const { data: scopes } = usePoll(() => api("/scopes"), 0);
+  const scopesQuery = usePoll(() => api("/scopes"), 0);
+  const { data: scopes } = scopesQuery;
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ name: "", lineage: "", ttl: 90 });
   const [made, setMade] = useState<any>(null);
@@ -62,6 +64,7 @@ export default function CiTokens() {
             <DialogDescription>The token can only scan under the signed scope you choose, and stops working at its expiry date or when you revoke it.</DialogDescription>
             {err && <Notice tone="red">{err}</Notice>}
             <div className="mt-4 space-y-3">
+              <LoadNotice query={scopesQuery} what="Scopes" />
               <div><Label>Name</Label><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. github-actions-main" /></div>
               <div><Label>Scope it may scan under</Label><NativeSelect value={f.lineage} onChange={(e) => setF({ ...f, lineage: e.target.value })}><option value="">Select a signed scope…</option>{lineages.map((s: any) => <option key={s.lineage_id} value={s.lineage_id}>{s.name} · {s.client}</option>)}</NativeSelect>
                 <Hint>Applies to every version of that scope, so re-signing it does not break the pipeline.</Hint></div>

@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from typing import Annotated, Literal
 import re
 import os
+import threading
 import time
 from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
@@ -22,7 +23,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from llm_redteam.auth import (COOKIE, OPEN_PATHS, required_role, CSRF_HEADER, ROLES, ROLE_LABEL, Auth, AuthError, hash_password, validate_password,
+from llm_redteam.auth import (COOKIE, DEVICE_COOKIE, DEVICE_DAYS, OPEN_PATHS, required_role, CSRF_HEADER, ROLES, ROLE_LABEL, Auth, AuthError, hash_password, validate_password,
                               validate_username, verify_password)
 from llm_redteam.engine import Executor, RunConfig
 from llm_redteam.evaluator import Evaluator, clean_untrusted, judge_advisory
@@ -65,6 +66,9 @@ SETTINGS_DEFAULTS = {"judge_provider": "anthropic", "judge_model": "claude-sonne
                      "bias_policy": "warn", "verifier_enabled": True, "verifier_provider": "", "verifier_model": "", "verifier_api_key_env": "", "verifier_url": "", "verifier_min_confidence": 0.8, "sandbox_verifier_enabled": False,
                      "webhook_url": "", "webhook_secret_env": "", "webhook_allow_private": False,
                      "judge_structured_output": True}
+
+
+AUDIT_CHECK_SECONDS = 60                                     # see audit_bad() in create_app
 
 
 class EndpointIn(BaseModel):
@@ -545,7 +549,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             return bool(key.value) or key.oauth is not None or bool(key.extra)
         return bool(key)
 
-    app = FastAPI(title="RedWitness", version="1.9.2")
+    app = FastAPI(title="RedWitness", version="1.9.3")
     hosts = ["localhost", "127.0.0.1", "testserver"] + [h for h in os.environ.get("REDWITNESS_ALLOWED_HOSTS", "").split(",") if h]
     app.state.store, app.state.keyring, app.state.live, app.state.auth = store, ring, live, auth
 
@@ -617,12 +621,15 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
     @app.post("/api/auth/login")
     def login(body: LoginIn, request: Request, response: Response):
         try:
-            token, user = auth.login(body.username.strip().lower(), body.password, request.client.host if request.client else "?")
+            token, user = auth.login(body.username.strip().lower(), body.password, request.client.host if request.client else "?",
+                                     request.cookies.get(DEVICE_COOKIE))
         except AuthError as e:
             store.audit("auth.failure", actor=body.username[:40], detail={"status": e.status})
             raise HTTPException(e.status, {"message": e.message, "reason": "AUTH"}) from None
         response.set_cookie(COOKIE, token, httponly=True, samesite="strict", path="/", max_age=auth.ttl,
                             secure=os.environ.get("REDWITNESS_COOKIE_SECURE") == "1")
+        response.set_cookie(DEVICE_COOKIE, auth.device_token(user["username"]), httponly=True, samesite="strict", path="/api/auth/login",
+                            max_age=DEVICE_DAYS * 86400, secure=os.environ.get("REDWITNESS_COOKIE_SECURE") == "1")
         store.touch_login(user["username"])
         store.audit("auth.login", actor=user["username"], detail={"role": user["role"]})
         return {"ok": True, "user": {"username": user["username"], "role": user["role"]}}
@@ -699,13 +706,25 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         raise HTTPException(status, {"message": message, "reason": reason})
 
     # ------------------------------------------------------------ system / settings
+    # /api/system is polled every few seconds by every open page. The full audit chain check (about half a second for 100,000 rows) is
+    # shared by all of them and run at most once a minute; a broken chain therefore shows within a minute. Reports still check it in full.
+    app.state.audit_check = {"at": None, "bad": None}
+    audit_lock = threading.Lock()
+
+    def audit_bad() -> int | None:
+        with audit_lock:
+            now, chk = time.monotonic(), app.state.audit_check
+            if chk["at"] is None or now - chk["at"] >= AUDIT_CHECK_SECONDS:
+                chk["bad"], chk["at"] = store.audit_verify(), now
+            return chk["bad"]
+
     @app.get("/api/system")
     def system():
         s = settings()
         judge_ok = judge_factory(s) is not None
         return {"signing_key": ring.can_sign, "ocr_available": multimodal_mod.ocr_available(), "judge_configured": judge_ok, "judge_model": s["judge_model"],
                 "judge_provider": s["judge_provider"], "attacker_configured": attacker_factory(s)[0] is not None, "remediator_configured": remediator_factory(s)[0] is not None, "judge_advisory": judge_advisory(s), "live_runs": len(live),
-                "audit_chain_ok": store.audit_verify() is None,
+                "audit_chain_ok": audit_bad() is None,
                 "sandbox_enabled": s["sandbox_verifier_enabled"], "sandbox_runner_up": bool(s["sandbox_verifier_enabled"] and sandbox_factory().available()),
                 "warnings": (["Authentication is OFF (REDWITNESS_INSECURE_NO_AUTH=1): for local development only."] if auth.insecure else [])
                             + ([] if ring.can_sign else ["No signing key: scopes cannot be signed and runs cannot be started."])

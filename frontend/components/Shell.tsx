@@ -6,6 +6,7 @@ import AuroraBackground from "./AuroraBackground";
 import Sidebar from "./Sidebar";
 import AssistantPanel from "./AssistantPanel";
 import { TooltipProvider } from "./ui/misc";
+import { Button } from "./ui/button";
 import { api } from "@/lib/api";
 import { MeContext, RANK, Role, routeRole, ROLE_LABEL } from "@/lib/me";
 import { Menu, ShieldOff } from "lucide-react";
@@ -18,18 +19,34 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [ok, setOk] = useState<boolean | null>(null);
   const [me, setMe] = useState<{ username: string; role: Role } | null>(null);
   const [navOpen, setNavOpen] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => setNavOpen(false), [path]);            // opening a page closes the menu drawer
 
   useEffect(() => {
     let alive = true;
-    api("/auth/status").then((s) => { if (!alive) return; setOk(!!s.authenticated); setMe(s.user ?? null); if (!s.authenticated && path !== "/login") router.replace("/login"); }).catch(() => { if (!alive) return; setOk(false); if (path !== "/login") router.replace("/login"); });
+    // Signed out is an answer (authenticated: false) and goes to the sign-in page. A check that got no answer (server restarting,
+    // network down, request cut off by a page load) is not: the session is kept and the check is repeated.
+    api("/auth/status").then((s) => { if (!alive) return; setUnreachable(false); setOk(!!s.authenticated); setMe(s.user ?? null); if (!s.authenticated && path !== "/login") router.replace("/login"); })
+      .catch(() => { if (alive) setUnreachable(true); });
     const un = () => { setOk(false); router.replace("/login"); };
     window.addEventListener("redwitness:unauthorized", un);
     return () => { alive = false; window.removeEventListener("redwitness:unauthorized", un); };
-  }, [path, router]);
+  }, [path, router, attempt]);
+  useEffect(() => {
+    if (!unreachable || ok) return;
+    const t = setTimeout(() => setAttempt((n) => n + 1), 3000);
+    return () => clearTimeout(t);
+  }, [unreachable, ok, attempt]);
 
   if (path === "/login") return <TooltipProvider><AuroraBackground />{children}</TooltipProvider>;
   const can = (need: Role) => !!me && RANK[me.role] >= RANK[need];
+  if (!ok && unreachable) return (
+    <div className="flex h-screen flex-col items-center justify-center gap-3 text-sm text-slate-400">
+      <p role="status" data-testid="session-unreachable">The server cannot be reached. Trying again…</p>
+      <Button type="button" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Retry now</Button>
+    </div>
+  );
   if (!ok) return <div className="flex h-screen items-center justify-center text-sm text-slate-500">Verifying session…</div>;
   const need = routeRole(path);
   return (

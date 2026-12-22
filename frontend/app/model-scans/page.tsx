@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/misc";
+import ListDisplay from "@/components/ListDisplay";
 import { api, fmtDate, fmtNum, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { useQueryClient } from "@tanstack/react-query";
@@ -48,7 +48,7 @@ function Result({ r }: { r: any }) {
 export default function ModelScans() {
   const { can } = useMe();
   const qc = useQueryClient();
-  const { data } = usePoll(() => api("/model-scans"), 8000);
+  const historyQuery = usePoll(() => api("/model-scans"), 8000);
   const [res, setRes] = useState<any>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -81,12 +81,14 @@ export default function ModelScans() {
         </Card>)}
       {res && <div className="mb-5"><Result r={res} /></div>}
       <div className="mb-2 text-xs uppercase tracking-wide text-slate-500">Previous scans</div>
-      {!data ? <Skeleton className="h-24" /> : data.length === 0 ? <Card className="py-10 text-center text-sm text-slate-500">No scans yet.</Card> : (
+      <ListDisplay query={historyQuery} empty={<Card className="py-10 text-center text-sm text-slate-500">No scans yet.</Card>}>
+        {data => (
         <div className="grid gap-2">{data.map((s: any) => (
           <Card key={s.id} className="flex flex-wrap items-center gap-3 p-4 text-sm"><FileSearch className="h-4 w-4 text-indigo-300" />
             <span className="font-medium text-white">{s.filename}</span><Badge tone={(VERDICT[s.verdict] || VERDICT.unsupported).tone}>{(VERDICT[s.verdict] || VERDICT.unsupported).label}</Badge>
-            <Badge>{s.format}</Badge><span className="font-mono text-xs text-slate-500">{s.sha256.slice(0, 16)}…</span>
+            <Badge>{s.format}</Badge><span className="font-mono text-xs text-slate-500">{typeof s.sha256 === "string" && s.sha256 ? s.sha256.slice(0, 16) + "…" : "Unavailable"}</span>
             <span className="ml-auto text-xs text-slate-500">{fmtDate(s.created_at)} · {s.created_by}</span></Card>))}</div>)}
+      </ListDisplay>
     </>
   );
 }

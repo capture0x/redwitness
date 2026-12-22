@@ -19,7 +19,7 @@ try {
     } });
     fs.writeFileSync(path.join(dir, name), outputText);
   };
-  for (const file of ["lib/theme.ts", "lib/utils.ts", "components/ThemeToggle.tsx", "components/ui/dialog.tsx", "components/ui/card.tsx",
+  for (const file of ["lib/display.ts", "components/ListDisplay.tsx", "lib/theme.ts", "lib/utils.ts", "components/ThemeToggle.tsx", "components/ui/dialog.tsx", "components/ui/card.tsx",
     "components/ui/button.tsx", "components/ui/input.tsx", "components/ui/help.tsx", "components/ui/misc.tsx", "components/ui/tabs.tsx"]) {
     compile(path.basename(file).split(".")[0] + ".js", fs.readFileSync(file, "utf8"));
   }
@@ -29,6 +29,32 @@ try {
   compile("brand.js", "export default function BrandMark(){return null;}");
   compile("offline.js", "export async function api(){return {authenticated:false};}");
   compile("entry.js", `
+    import { useState } from "react";
+    import ListDisplay from "./ListDisplay";
+    function Records() {
+      const [step, setStep] = useState(0);
+      const query = {
+        data: step === 0 ? null : step === 1 ? [{ label:"Earlier result" }] : [],
+        error: step < 2 ? "failed" : null, loading:false, fetching:false,
+        updatedAt: 1700000000000, reload: async () => setStep(step + 1),
+      };
+      return <ListDisplay query={query} empty={<p>Empty collection</p>}>
+        {rows => <p>{rows[0].label}</p>}
+      </ListDisplay>;
+    }
+    function Labels() {
+      const [late, setLate] = useState(false);
+      return <TooltipProvider><div style={{maxWidth:420, margin:"16px auto"}}>
+        <div><Label>Project name</Label><Input/></div>
+        <div><Label help="Which addresses may be tested.">Signed scope</Label><NativeSelect><option>First</option><option>Second</option></NativeSelect></div>
+        <div><Label>Remarks</Label><Textarea rows={2}/></div>
+        <div><Label>Two fields</Label><div><Input aria-label="Part A"/><Input aria-label="Part B"/></div></div>
+        <div><Label help="Tick to agree.">Agree</Label><input type="checkbox"/></div>
+        <div><Label>Late field</Label>{late && <Input/>}</div>
+        <button type="button" onClick={() => setLate(true)}>Show late field</button>
+      </div></TooltipProvider>;
+    }
+    import { TooltipProvider } from "./misc";
     import Login from "./login";
     import { createRoot } from "react-dom/client";
     import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "./card";
@@ -63,7 +89,7 @@ try {
         </Tabs>
       </CardContent>
     </Card>;
-    createRoot(document.getElementById("root")).render(location.search === "?login" ? <Login/> : location.search ? controls : <>
+    createRoot(document.getElementById("root")).render(location.search === "?records" ? <Records/> : location.search === "?labels" ? <Labels/> : location.search === "?login" ? <Login/> : location.search ? controls : <>
       <Card style={{maxWidth:420, margin:"24px auto"}}>
       <CardHeader><div><CardTitle>Appearance</CardTitle>
       <CardDescription>Choose a theme or follow your device settings.</CardDescription></div></CardHeader>
@@ -119,8 +145,57 @@ try {
     }
     assert.ok(await page.locator('button[type="submit"]').isDisabled());
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    console.log(width, "px login labels and keyboard focus passed");
+    for (const label of ["Username", "Password"]) {
+      assert.ok(await page.getByLabel(label, {exact:true}).evaluate(el => el.required), label + " required");
+    }
+    // Reduced motion: the card is shown at once, with no entrance animation.
+    assert.deepEqual(await page.locator("form").evaluate(el => [getComputedStyle(el).animationName, getComputedStyle(el).opacity]), ["none", "1"]);
+    console.log(width, "px login labels, required fields and keyboard focus passed");
   }
+  // A phone held sideways: the whole card, Sign in button included, fits without scrolling.
+  for (const [width, height] of [[844, 390], [740, 360], [667, 375], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("http://example.invalid/?login");
+    await page.addStyleTag({path:css});
+    await page.addScriptTag({path:path.join(dir, "bundle.js")});
+    await page.getByLabel("Password", {exact:true}).fill("x");
+    const box = await page.locator('button[type="submit"]').evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, scrollY, wide: document.documentElement.scrollWidth <= innerWidth };
+    });
+    assert.ok(box.top >= 0 && box.bottom <= height && box.scrollY === 0 && box.wide, `${width}x${height} Sign in visible: ${JSON.stringify(box)}`);
+    console.log(`${width}x${height} landscape login fits the screen`);
+  }
+  await page.goto("http://example.invalid/?records");
+  await page.addStyleTag({path:css});
+  await page.addScriptTag({path:path.join(dir, "bundle.js")});
+  const retry = page.getByRole("button", {name:"Retry"});
+  await page.getByText("Data unavailable.", {exact:true}).waitFor();
+  assert.equal(await page.getByText("Empty collection").count(), 0);
+  await retry.click();
+  await page.getByText("Earlier result").waitFor();
+  assert.match(await page.getByRole("status").innerText(), /Refresh failed/);
+  await retry.click();
+  await page.getByText("Empty collection").waitFor();
+  assert.equal(await retry.count(), 0);
+  assert.equal(await page.getByRole("status").count(), 0);
+  console.log("Unavailable, stale and recovered list states passed");
+  await page.goto("http://example.invalid/?labels");
+  await page.addStyleTag({path:css});
+  await page.addScriptTag({path:path.join(dir, "bundle.js")});
+  await page.getByText("Project name", {exact:true}).click();
+  assert.ok(await page.getByLabel("Project name", {exact:true}).evaluate(el => el.tagName === "INPUT" && el === document.activeElement), "label without an id focuses its field");
+  assert.equal(await page.getByRole("combobox", {name:"Signed scope", exact:true}).count(), 1, "the field is named by the label text, not the help text");
+  assert.ok(await page.getByLabel("Remarks", {exact:true}).evaluate(el => el.tagName === "TEXTAREA"));
+  assert.equal(await page.getByText("Two fields", {exact:true}).evaluate(el => el.control), null, "no guess when two fields follow");
+  const agree = page.getByRole("checkbox", {name:"Agree", exact:true});
+  await page.getByText("Agree", {exact:true}).locator("..").getByTestId("info-tip").click();
+  assert.equal(await agree.isChecked(), false, "clicking the help icon does not tick the box");
+  await page.getByText("Agree", {exact:true}).click();
+  assert.equal(await agree.isChecked(), true, "clicking the label ticks the box");
+  await page.getByRole("button", {name:"Show late field"}).click();
+  await page.getByLabel("Late field", {exact:true}).waitFor();
+  console.log("Labels tied to their fields without ids passed");
   const check = async id => assert.equal(await page.getByTestId("theme-" + id).getAttribute("aria-checked"), "true");
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({width, height:800});

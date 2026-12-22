@@ -14,8 +14,43 @@ The [browser check](../frontend/e2e/accessibility.mjs) renders the real React co
 | Click the close button that has an accessible name | Passed | Passed | Passed | Passed |
 | No horizontal overflow on the sample page or in the dialog | Passed | Passed | Passed | Passed |
 | With reduced motion on, the theme button has no CSS transition | Passed | Passed | Passed | Passed |
+| Clicking the Username and Password captions focuses their fields | Passed | Passed | Passed | Passed |
+| Both sign-in fields are required | Passed | Passed | Passed | Passed |
+| With reduced motion on, the sign-in card has no entrance animation | Passed | Passed | Passed | Passed |
 
 At the last width, with browser storage available, the choice was kept after a reload. With storage blocked, the dark theme could still be applied on the open page; the choice is then lost on reload. No uncaught page error was seen during the check.
+
+## Sign-in page on a phone held sideways
+
+Added 17 December 2026. With the password typed in, the **Sign in** button must be fully on the screen without scrolling, and the page must not scroll sideways.
+
+| Screen | 844 × 390 | 740 × 360 | 667 × 375 | 568 × 320 |
+|---|---|---|---|---|
+| Sign in button on the screen | Passed | Passed | Passed | Passed |
+
+The same sizes were also checked by hand against a full installation in Chromium, Firefox and WebKit, with and without an error message above the fields; signing in with the button worked in all three. Upright phones, tablets and desktops were compared pixel by pixel with version 1.9.2 in Chromium, in the light and the dark theme, and were unchanged.
+
+## Lists that could not be loaded
+
+Added 18 December 2026. The browser check renders the shared list component with a failed first load, a successful retry followed by a failed refresh, and an empty list: it must say *Data unavailable.* with **Retry** (and not show the empty message), keep the earlier rows with *Refresh failed*, and show the empty message only for a list that was loaded.
+
+The same was checked by hand against a full installation in Chromium, Firefox and WebKit by making the API answer with an error: Settings (settings and system status), Benchmarks and Model Supply Chain, including saving the settings, retrying, recovering by itself when the API answers again and no flicker back to the loading state over eight seconds. Every other page (Overview, Targets, Scopes, Test Library, Users, MCP Servers, A2A Agents, Privacy & Extraction, Defense Efficacy, OWASP Compliance, Compliance Suite, Audit, Logs and the four AI Security Suite tabs) was checked the same way in Chromium.
+
+With every API answering, none of 19 pages showed a failure notice, a *Checking…* or *Unknown* status or a page error in Chromium, Firefox and WebKit.
+
+## Labels, sign-in and forms whose lists could not be loaded
+
+Added 22 December 2026. The browser check renders labels without ids: clicking a label must put the cursor in the one field after it, a field with a help icon must be named by the label text only, no field is chosen when two follow, clicking a help icon must not tick a box, and a field that appears later must be tied too.
+
+Checked by hand against a full installation in Chromium, Firefox and WebKit:
+
+- another browser's five wrong passwords lock that user everywhere except in a browser that signed in as them before, which still signs in;
+- a name typed before the sign-in page script had loaded (the script held back three seconds) is the name that signs in;
+- with the session check getting no answer the page stays where it is, says the server cannot be reached and opens by itself once it answers;
+- the run and benchmark pages keep their data with *Refresh failed* when a refresh fails;
+- New Test, the OWASP scan, Defense Efficacy, MCP Servers, A2A Agents, Privacy & Extraction and campaigns say *Scopes could not be loaded.* with **Retry** when the scope list fails, never that no scope exists;
+- the extra headers of a target and the targets to compare are groups named by their labels, and each field in them says which one it is (*Header 1 name*, *Remove header 2*);
+- a broken known-browser cookie is ignored at sign-in instead of causing a server error (backend test).
 
 ## Shared form controls
 

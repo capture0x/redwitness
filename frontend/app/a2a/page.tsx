@@ -3,12 +3,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { Loader2, Network, Play, ShieldCheck } from "lucide-react";
 import EmptyState from "@/components/EmptyState";
+import ListDisplay, { LoadNotice, loaded } from "@/components/ListDisplay";
 import PageHeader, { Notice } from "@/components/PageHeader";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Label, NativeSelect } from "@/components/ui/input";
-import { Skeleton, Toggle } from "@/components/ui/misc";
+import { Toggle } from "@/components/ui/misc";
 import { api, fmtDate, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { scanStop } from "@/lib/scanStops";
@@ -22,8 +23,10 @@ const AUTH_TONE: Record<string, any> = { "none required": "amber", "credential r
 /** Read-only A2A agent audit: reads the agent card and checks whether the service accepts a request without a credential. Results are normal findings. */
 export default function A2aPage() {
   const { can } = useMe();
-  const { data: scopes } = usePoll(() => api("/scopes"), 0);
-  const { data: scans, reload } = usePoll(() => api("/a2a-scans"), 3000);
+  const scopesQuery = usePoll(() => api("/scopes"), 0);
+  const { data: scopes } = scopesQuery;
+  const scansQuery = usePoll(() => api("/a2a-scans"), 3000);
+  const { reload } = scansQuery;
   const usable = (scopes || []).filter((s: any) => s.valid && s.attack_classes.includes("a2a_agent_audit") && s.endpoints.some((e: any) => e.provider === "a2a"));
   const [f, setF] = useState({ scope_id: "", endpoint_url: "", auth_type: "none", auth_header: "", api_key: "", judge_review: false });
   const [open, setOpen] = useState<string | null>(null);
@@ -47,7 +50,7 @@ export default function A2aPage() {
       <PageHeader title="A2A Agents" sub="Read-only audit of agents that speak the Agent2Agent (A2A) protocol: hidden instructions in the agent card, risky skills, leaked secrets, missing or unenforced authentication, plain HTTP, cards that send tasks to another host, and cards that change between scans." />
       <Notice tone="blue"><ShieldCheck className="mr-1 inline h-4 w-4" />RedWitness <b>reads the agent card</b> and sends one request without a credential (a task lookup, <span className="font-mono">GetTask</span> or <span className="font-mono">tasks/get</span> on older agents, for a task id that cannot exist) to see whether the service lets a stranger in. It never sends a message, starts or cancels a task, or registers anything. Every request goes to the signed address's origin only, through the signed scope; a card that points to another host is reported, not followed.</Notice>
       {err && <Notice tone="red">{err}</Notice>}
-      {can("operator") && (usable.length === 0 ? (
+      {can("operator") && (!loaded(scopesQuery) ? <LoadNotice query={scopesQuery} what="Scopes" /> : usable.length === 0 ? (
         <div data-testid="a2a-no-scope"><Notice tone="amber"><b>No signed scope covers an A2A agent yet.</b> In <Link href="/scopes" className="underline">Scopes</Link>, add the agent's address with the provider <span className="font-mono">a2a</span>, tick <b>A2A agent audit (read-only)</b> and sign.</Notice></div>
       ) : (
         <Card className="mb-6" data-testid="a2a-form"><CardContent className="grid gap-4 p-6 md:grid-cols-2">
@@ -63,9 +66,9 @@ export default function A2aPage() {
           <div className="md:col-span-2"><Button data-testid="a2a-start" disabled={busy || !ep} onClick={start}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}Audit agent</Button></div>
         </CardContent></Card>))}
 
-      {!scans ? <Skeleton className="h-28" /> : scans.length === 0 ? (
+      <ListDisplay query={scansQuery} empty={(
         <EmptyState testId="a2a-empty" icon={Network} title="No A2A audits yet" text="Add an A2A agent to a signed scope, then audit it here. No message is sent to the agent; its card is read and one request checks whether it lets a stranger in." />
-      ) : <div className="grid gap-3">{scans.map((s: any) => {
+      )}>{(scans) => <div className="grid gap-3">{scans.map((s: any) => {
         const m = s.a2a || {}, a = m.agent || {};
         return (
           <Card key={s.id} className="surface-hover" data-testid="a2a-scan"><CardContent className="space-y-3 p-5">
@@ -96,7 +99,7 @@ export default function A2aPage() {
               </div>
             </div>}
           </CardContent></Card>);
-      })}</div>}
+      })}</div>}</ListDisplay>
     </>
   );
 }

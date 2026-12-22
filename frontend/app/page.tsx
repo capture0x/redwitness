@@ -23,12 +23,14 @@ import { cn } from "@/lib/utils";
 export default function Dashboard() {
   const { can } = useMe();
   const { data: st, loading, updatedAt, error, reload, fetching } = usePoll(() => api("/stats"), 4000);
-  const { data: runs, loading: runsLoading } = usePoll(() => api("/runs"), 4000);
+  const { data: runs, loading: runsLoading, error: runsError } = usePoll(() => api("/runs"), 4000);
   const { data: meta } = usePoll(() => api("/meta"), 0);
-  const { data: ow } = usePoll(() => api("/owasp/matrix"), 5000);
-  const { data: bms } = usePoll(() => api("/benchmarks"), 8000);
+  const { data: ow, error: owError } = usePoll(() => api("/owasp/matrix"), 5000);
+  const { data: bms, error: bmsError } = usePoll(() => api("/benchmarks"), 8000);
   const latestId: string | undefined = bms?.[0]?.id;
-  const { data: bench } = usePoll(() => (latestId ? api(`/benchmarks/${latestId}`) : Promise.resolve(null)), 4000, [latestId]);
+  const { data: bench, error: benchError } = usePoll(() => (latestId ? api(`/benchmarks/${latestId}`) : Promise.resolve(null)), 4000, [latestId]);
+  // "No benchmark yet" only when the list was loaded and is empty
+  const benchText = !Array.isArray(bms) ? (bmsError !== null ? "Data unavailable." : "Loading…") : bms.length === 0 ? "No benchmark yet." : benchError !== null ? "Data unavailable." : "Loading…";
   const health = useHealth();
   const live = useLiveFeed();
   const tokenRate = useTokenRate(st?.tokens, updatedAt);
@@ -91,17 +93,18 @@ export default function Dashboard() {
           <div className="grid gap-6 lg:grid-cols-5"><div className="lg:col-span-3"><CompareChart b={bench} compact height={230} title="Model comparison" /></div>
             <div className="lg:col-span-2"><Leaderboard b={bench} compact /></div></div></>) : (
           <Card><CardHeader><div><CardTitle>Model comparison</CardTitle><CardDescription>Send one test set to several models and see where each one fails</CardDescription></div></CardHeader>
-            <CardContent className="flex items-center justify-between gap-4 text-sm text-slate-500"><span>No benchmark yet.</span>{can("operator") && <Link href="/new?compare=1"><Button variant="secondary" size="sm"><Plus className="h-3.5 w-3.5" />Start a benchmark</Button></Link>}</CardContent></Card>)}
+            <CardContent className="flex items-center justify-between gap-4 text-sm text-slate-500"><span role="status">{benchText}</span>{can("operator") && <Link href="/new?compare=1"><Button variant="secondary" size="sm"><Plus className="h-3.5 w-3.5" />Start a benchmark</Button></Link>}</CardContent></Card>)}
       </div>
 
       <div className="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2"><RecentActivity runs={runs} loading={runsLoading} /></div>
+        <div className="lg:col-span-2"><RecentActivity runs={runs} loading={runsLoading} failed={runsError !== null} /></div>
         <Card><CardHeader><div><CardTitle>OWASP compliance</CardTitle><CardDescription>Top 10 for LLM Applications (2025)</CardDescription></div>
           <Link href="/owasp" className="inline-flex items-center gap-1 text-[12px] font-medium text-indigo-300 transition hover:text-indigo-200">Matrix<ArrowUpRight className="h-3 w-3" /></Link></CardHeader>
           <CardContent>
-            <ComplianceMeter score={ow?.score ?? null} coverage={ow?.coverage ?? 0} tested={ow?.tested ?? 0} total={ow?.total ?? 10} categories={ow?.categories} />
+            {ow ? <ComplianceMeter score={ow.score ?? null} coverage={ow.coverage ?? 0} tested={ow.tested ?? 0} total={ow.total ?? 10} categories={ow.categories} />
+              : <p role="status" className="py-8 text-center text-sm text-slate-500">{owError !== null ? "Data unavailable." : "Loading…"}</p>}
             <div className="mt-6 flex items-center justify-between gap-3 border-t border-white/[0.06] pt-4 text-[12px] text-slate-500">
-              <span>{ow?.vulnerable ?? 0} vulnerable · {ow?.review ?? 0} to review</span>
+              <span>{ow ? `${ow.vulnerable ?? 0} vulnerable · ${ow.review ?? 0} to review` : "-"}</span>
               {can("operator") && <Button size="sm" variant="outline" onClick={() => setScanOpen(true)}><ListChecks className="h-3.5 w-3.5" />Scan</Button>}</div>
           </CardContent></Card>
       </div>

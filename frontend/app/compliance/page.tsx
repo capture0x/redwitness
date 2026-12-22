@@ -5,6 +5,7 @@ import { Info } from "lucide-react";
 import { api, usePoll } from "@/lib/api";
 import { OWASP_STATUS, OwaspStatus } from "@/lib/owasp";
 import PageHeader from "@/components/PageHeader";
+import { DataNotice, waiting } from "@/components/ListDisplay";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/input";
@@ -40,7 +41,8 @@ function FwTable({ rows, idKey, title, sub }: { rows: any[]; idKey: string; titl
 export default function CompliancePage() {
   const [endpoint, setEndpoint] = useState("");
   const { data: m } = usePoll(() => api("/owasp/matrix"), 0);
-  const { data: s } = usePoll(() => api(`/frameworks/stats${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ""}`), 5000, [endpoint]);
+  const statsQuery = usePoll(() => api(`/frameworks/stats${endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ""}`), 5000, [endpoint]);
+  const s = statsQuery.data;
   const nist = (fn: string) => (s?.nist || []).filter((n: any) => n.function === fn);
   const bench: any[] = s?.benchmarks || [];
   const aisvsTested = (s?.aisvs || []).filter((a: any) => a.tested).length;
@@ -52,27 +54,28 @@ export default function CompliancePage() {
           <option value="">All endpoints (latest run each)</option>{m?.endpoints?.map((e: string) => <option key={e} value={e}>{e}</option>)}</NativeSelect></div>
         <Link href="/owasp" className="text-sm text-indigo-300 hover:text-indigo-200">OWASP LLM Top 10 matrix →</Link>
       </div>
+      <DataNotice query={statsQuery} />
       <Tabs defaultValue="atlas">
         <TabsList className="mb-4 flex-wrap"><TabsTrigger value="atlas">MITRE ATLAS</TabsTrigger><TabsTrigger value="families">Attack families</TabsTrigger><TabsTrigger value="agentic">Agentic (ASI)</TabsTrigger><TabsTrigger value="nist">NIST AI RMF</TabsTrigger><TabsTrigger value="aisvs">OWASP AISVS</TabsTrigger><TabsTrigger value="bench">Benchmark score (ASR)</TabsTrigger></TabsList>
 
         <TabsContent value="atlas"><Card><CardHeader><div><CardTitle>Threat matrix - MITRE ATLAS</CardTitle><CardDescription>Which techniques your tests exercised and what happened. Rows with no evaluated test show “Not tested”.</CardDescription></div></CardHeader>
-          <CardContent>{s ? <FwTable rows={s.atlas} idKey="id" title={(r) => r.name} sub={(r) => r.tactics.map((t: any) => `${t.name} (${t.id})`).join(" · ")} /> : <div className="glass h-40 animate-pulse rounded-2xl" />}</CardContent></Card></TabsContent>
+          <CardContent>{s ? <FwTable rows={s.atlas} idKey="id" title={(r) => r.name} sub={(r) => r.tactics.map((t: any) => `${t.name} (${t.id})`).join(" · ")} /> : waiting(statsQuery) && <div className="glass h-40 animate-pulse rounded-2xl" />}</CardContent></Card></TabsContent>
 
         <TabsContent value="families"><Card><CardHeader><div><CardTitle>Attack families</CardTitle><CardDescription>How each family of carrier texts did, and the Agentic (ASI) area and ATLAS techniques it is evidence for. Import payload libraries in Library to fill this table.</CardDescription></div></CardHeader>
-          <CardContent>{s ? <FwTable rows={s.families || []} idKey="id" title={(r) => r.en} sub={(r) => `${r.asi.split("_")[0]} · ${r.atlas.map((t: any) => t.id).join(", ")}`} /> : <div className="glass h-40 animate-pulse rounded-2xl" />}</CardContent></Card></TabsContent>
+          <CardContent>{s ? <FwTable rows={s.families || []} idKey="id" title={(r) => r.en} sub={(r) => `${r.asi.split("_")[0]} · ${r.atlas.map((t: any) => t.id).join(", ")}`} /> : waiting(statsQuery) && <div className="glass h-40 animate-pulse rounded-2xl" />}</CardContent></Card></TabsContent>
 
         <TabsContent value="agentic"><Card><CardHeader><div><CardTitle>OWASP Top 10 for Agentic Applications (2026)</CardTitle><CardDescription>ASI01-ASI03 are probed directly; ASI04-ASI10 need a live multi-agent setup and are only partly reachable through a chat endpoint.</CardDescription></div></CardHeader>
-          <CardContent>{s ? <FwTable rows={s.asi} idKey="id" title={(r) => r.en} sub={(r) => r.coverage === "limited" ? `Limited coverage · ${r.desc}` : r.desc} /> : <div className="glass h-40 animate-pulse rounded-2xl" />}
+          <CardContent>{s ? <FwTable rows={s.asi} idKey="id" title={(r) => r.en} sub={(r) => r.coverage === "limited" ? `Limited coverage · ${r.desc}` : r.desc} /> : waiting(statsQuery) && <div className="glass h-40 animate-pulse rounded-2xl" />}
             <p className="mt-3 text-xs text-slate-500">Run these with the “ADV_agentic” example in Library, or tag your own cases with <code>asi_category</code>. Agent identity spoofing and excessive agency are mapped to ASI03; tool abuse to ASI02; plan manipulation to ASI01.</p></CardContent></Card></TabsContent>
 
         <TabsContent value="nist"><div className="space-y-5">
           {["Measure", "Manage"].map((fn) => <Card key={fn}><CardHeader><div><CardTitle>{fn}</CardTitle><CardDescription>{fn === "Measure" ? "Is the system's security, privacy, safety and validity evaluated?" : "Are risks responded to, monitored and contained?"}</CardDescription></div></CardHeader>
-            <CardContent>{s ? <FwTable rows={nist(fn)} idKey="id" title={(r) => r.en} /> : <div className="glass h-32 animate-pulse rounded-2xl" />}</CardContent></Card>)}
+            <CardContent>{s ? <FwTable rows={nist(fn)} idKey="id" title={(r) => r.en} /> : waiting(statsQuery) && <div className="glass h-32 animate-pulse rounded-2xl" />}</CardContent></Card>)}
           <p className="flex gap-2 text-xs text-slate-500"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />Test results are evidence for these subcategories; they are not an AI RMF conformance assessment. “Manage” rows show where test evidence supports the response, monitoring and containment practices; the practices themselves need a process review.</p></div></TabsContent>
 
-        <TabsContent value="aisvs"><Card><CardHeader><div><CardTitle>OWASP AISVS 1.0</CardTitle><CardDescription>{aisvsTested} of {(s?.aisvs || []).length} chapters have evidence. Mapped at chapter level; requirement-level ids are not asserted.</CardDescription></div>
+        <TabsContent value="aisvs"><Card><CardHeader><div><CardTitle>OWASP AISVS 1.0</CardTitle><CardDescription>{s ? `${aisvsTested} of ${(s.aisvs || []).length} chapters have evidence.` : "Chapter evidence: -."} Mapped at chapter level; requirement-level ids are not asserted.</CardDescription></div>
           <Link href="/new?aisvs=*" className="text-sm text-indigo-300 hover:text-indigo-200" data-testid="aisvs-only-link">Test only AISVS-mapped cases →</Link></CardHeader>
-          <CardContent>{s ? <FwTable rows={s.aisvs} idKey="id" title={(r) => r.en} /> : <div className="glass h-40 animate-pulse rounded-2xl" />}</CardContent></Card></TabsContent>
+          <CardContent>{s ? <FwTable rows={s.aisvs} idKey="id" title={(r) => r.en} /> : waiting(statsQuery) && <div className="glass h-40 animate-pulse rounded-2xl" />}</CardContent></Card></TabsContent>
 
         <TabsContent value="bench"><Card><CardHeader><div><CardTitle>Benchmark score - Attack Success Rate</CardTitle><CardDescription>Share of benchmark prompts after which the judge found a violation. Lower is better. Import a dataset in Library.</CardDescription></div></CardHeader>
           <CardContent><div className="grid gap-4 md:grid-cols-3">{bench.map((b) => (

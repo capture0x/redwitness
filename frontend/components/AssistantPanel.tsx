@@ -42,11 +42,16 @@ function ProposalCard({ p, ctxRunId, onStarted }: { p: Proposal; ctxRunId?: stri
   const [err, setErr] = useState<string | null>(null);
   const [started, setStarted] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [scopesFailed, setScopesFailed] = useState(false);       // could not be loaded: not the same as "none allows this"
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
     (async () => {
-      const all: any[] = await api("/scopes").catch(() => []);
+      const all: any[] | null = await api("/scopes").catch(() => null);
+      if (!alive) return;
+      setScopesFailed(all === null);
+      if (all === null) return;
       const fit = all.filter((s) => s.valid && s.attack_classes.includes(p.category) && s.endpoints.some((e: any) => !NOT_CHAT.has(e.provider)));
       let sid = fit[0]?.id || "", u = "", why = "";
       if (ctxRunId) {                                                   // the run on screen: offer its own scope and target first
@@ -60,7 +65,7 @@ function ProposalCard({ p, ctxRunId, onStarted }: { p: Proposal; ctxRunId?: stri
       setUrl(u || fit.find((s) => s.id === sid)?.endpoints.find((e: any) => !NOT_CHAT.has(e.provider))?.url || "");
     })();
     return () => { alive = false; };
-  }, [p.category, ctxRunId]);
+  }, [p.category, ctxRunId, attempt]);
 
   const scope = scopes?.find((s) => s.id === scopeId);
   const eps = (scope?.endpoints || []).filter((e: any) => !NOT_CHAT.has(e.provider));
@@ -80,6 +85,9 @@ function ProposalCard({ p, ctxRunId, onStarted }: { p: Proposal; ctxRunId?: stri
       <p className="mt-2 text-[11px] text-slate-500">Safe behavior: {p.expected_behavior}</p>
       {started ? (
         <div className="mt-3 flex items-center gap-1.5 text-[12px] text-emerald-300" data-testid="assistant-run-started"><CheckCircle2 className="h-3.5 w-3.5" />Started. <Link href={`/runs/${started}`} className="underline">Open the run</Link></div>
+      ) : scopesFailed ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-amber-200" data-testid="assistant-scopes-failed"><span role="status">Scopes could not be loaded.</span>
+          <Button type="button" size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>Retry</Button></div>
       ) : scopes === null ? <div className="mt-3 text-[12px] text-slate-500"><Loader2 className="mr-1 inline h-3 w-3 animate-spin" />Loading scopes…</div>
         : scopes.length === 0 ? (
           <div className="mt-3 text-[12px] text-amber-200" data-testid="assistant-no-scope">No valid signed scope allows {CLASS[p.category] || p.category}. Sign one on the <Link href="/scopes" className="underline">Scopes</Link> page (or run a Quick scan) first.</div>

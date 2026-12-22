@@ -4,6 +4,7 @@ import { BookOpenCheck, Download, FileText, FileUp, Layers, Package, Save, Shiel
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api, fmtDate, usePoll } from "@/lib/api";
 import PageHeader, { Notice } from "@/components/PageHeader";
+import { ListNotice, isEmptyList } from "@/components/ListDisplay";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,7 +15,8 @@ import { cn } from "@/lib/utils";
 import { useMe } from "@/lib/me";
 
 export default function Library() {
-  const { data: libs, reload } = usePoll(() => api("/libraries"), 0);
+  const libsQuery = usePoll(() => api("/libraries"), 0);
+  const { data: libs, reload } = libsQuery;
   const { data: meta } = usePoll(() => api("/meta"), 0);
   const { can } = useMe();
   const { data: tpl } = usePoll(() => api("/templates"), 0);
@@ -84,7 +86,8 @@ export default function Library() {
         <div className="space-y-4 lg:col-span-2">
           <Card><CardHeader><CardTitle>Loaded libraries</CardTitle><Layers className="h-4 w-4 text-slate-500" /></CardHeader>
             <CardContent className="space-y-2 pt-3">
-              {libs && !libs.length && (
+              <ListNotice query={libsQuery} />
+              {isEmptyList(libsQuery) && (
                 <div data-testid="library-empty" className="py-8 text-center"><p className="text-sm text-slate-300">No test library yet.</p>
                   <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-slate-500">A library holds the test messages a scan sends. The quickest start is the ready-made OWASP templates.</p>
                   <Button className="mt-4" size="sm" onClick={() => setTab("starter")}><Package className="h-3.5 w-3.5" />Browse ready-made templates</Button></div>)}

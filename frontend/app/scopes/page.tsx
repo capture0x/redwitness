@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, FileCheck2, Fingerprint, Plus, ShieldAlert, ShieldCheck, Trash2, XCircle } from "lucide-react";
 import { api, fmtDate, sha256Hex, usePoll } from "@/lib/api";
 import PageHeader, { Notice } from "@/components/PageHeader";
+import { ListNotice, isEmptyList } from "@/components/ListDisplay";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,7 +20,8 @@ const EP = { url: "", provider: "openai_compat", model: "", local: false, api_ke
 const EMPTY = { name: "", client: "", authorized_by: "", authorization_doc_sha256: "", valid_days: 30, endpoints: [EP], attack_classes: [] as string[], tool_abuse_attested: false, adaptive_allowed: false, max_adaptive_rounds: 3, multimodal_allowed: false, campaign_allowed: false, branching_allowed: false, max_campaign_sessions: 5, limits: null as any };
 
 export default function Scopes() {
-  const { data: scopes, reload } = usePoll(() => api("/scopes"), 5000);
+  const scopesQuery = usePoll(() => api("/scopes"), 5000);
+  const { data: scopes, reload } = scopesQuery;
   const { data: meta } = usePoll(() => api("/meta"), 0);
   const { data: saved } = usePoll(() => api("/targets"), 0);
   const { can, me } = useMe();
@@ -69,8 +71,8 @@ export default function Scopes() {
               <div><Label help="A short name for this permission, for example Support bot staging, Q4 test.">Name</Label><Input value={f.name} onChange={(e) => set("name", e.target.value)} /></div>
               <div><Label help="Who owns the system under test.">Client / organization</Label><Input value={f.client} onChange={(e) => set("client", e.target.value)} /></div>
               <div><Label help="The person who gave permission to test. This name is written into the audit log.">Authorized by</Label><Input value={f.authorized_by} onChange={(e) => set("authorized_by", e.target.value)} /></div>
-              <div className="md:col-span-2"><Label help="Optional fingerprint (SHA-256) of the signed authorization letter or contract. It proves later which document the permission was based on.">Authorization document (SHA-256 digest)</Label>
-                <div className="flex gap-2"><Input value={f.authorization_doc_sha256} onChange={(e) => set("authorization_doc_sha256", e.target.value)} placeholder="64-digit hex" />
+              <div className="md:col-span-2"><Label help="Optional fingerprint (SHA-256) of the signed authorization letter or contract. It proves later which document the permission was based on." htmlFor="scope-auth-doc">Authorization document (SHA-256 digest)</Label>
+                <div className="flex gap-2"><Input id="scope-auth-doc" value={f.authorization_doc_sha256} onChange={(e) => set("authorization_doc_sha256", e.target.value)} placeholder="64-digit hex" />
                   <label className="inline-flex h-[42px] shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-white/15 px-3 text-xs font-medium text-slate-200 hover:border-violet-400/50"><FileCheck2 className="h-4 w-4" />Compute from file<input type="file" className="hidden" onChange={(e) => onDoc(e.target.files?.[0])} /></label></div></div>
               <div><Label help="How long the scope can be used. After that, tests are refused until you sign a new one.">Validity (days, max 90)</Label><Input type="number" min={1} max={90} value={f.valid_days} onChange={(e) => set("valid_days", +e.target.value)} /></div>
             </div>
@@ -121,6 +123,7 @@ export default function Scopes() {
           </CardContent></Card>
       )}
 
+      <ListNotice query={scopesQuery} />
       <Stagger className="space-y-3">
         {scopes?.map((s: any) => (
           <Item key={s.id}><Card className="p-5">
@@ -137,7 +140,7 @@ export default function Scopes() {
             {!s.valid && <p className="mt-3 text-xs text-red-300">{s.invalid_message}</p>}
           </Card></Item>
         ))}
-        {scopes && scopes.length === 0 && !form && <Card className="py-14 text-center text-sm text-slate-500">No scopes yet. {can("admin") ? "Start with “New scope”." : "An admin must create and sign a scope."}</Card>}
+        {isEmptyList(scopesQuery) && !form && <Card className="py-14 text-center text-sm text-slate-500">No scopes yet. {can("admin") ? "Start with “New scope”." : "An admin must create and sign a scope."}</Card>}
       </Stagger>
 
       {/* Signing approval: the entire content, digest and a checkbox - no blind signing */}

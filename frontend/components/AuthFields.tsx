@@ -40,12 +40,15 @@ export default function AuthFields({ f, set, editing, testPrefix = "t" }: { f: a
         <Hint className="md:col-span-2">The access token is fetched before the first request and fetched again when it expires or the target answers 401. Client secret and refresh token stay in server memory.</Hint>
       </div>}
       <div className="md:col-span-2" data-testid={`${testPrefix}-extra-headers`}>
-        <Label help="Further headers the app needs on every request, for example a CSRF token or a tenant id. Values are secrets: held in memory only. Headers that control the connection or the body (Host, Content-Type, Cookie ...) are not allowed.">Extra headers <span className="text-slate-600">(optional)</span></Label>
+        <Label help="Further headers the app needs on every request, for example a CSRF token or a tenant id. Values are secrets: held in memory only. Headers that control the connection or the body (Host, Content-Type, Cookie ...) are not allowed." id={`${testPrefix}-extra-headers-label`}>Extra headers <span className="text-slate-600">(optional)</span></Label>
+        {/* a list of name/value pairs: the label names the group, each field says which header it is */}
+        <div role="group" aria-labelledby={`${testPrefix}-extra-headers-label`}>
         {hdrs.map((h, i) => <div key={i} className="mb-2 flex gap-2">
-          <Input className="w-56 font-mono" placeholder="X-CSRF-Token" value={h.name} onChange={(e) => setHdr(i, "name", e.target.value)} data-testid={`${testPrefix}-hdr-name-${i}`} />
-          <Input className="flex-1 font-mono" type="password" autoComplete="off" placeholder="value" value={h.value} onChange={(e) => setHdr(i, "value", e.target.value)} data-testid={`${testPrefix}-hdr-value-${i}`} />
-          <Button variant="ghost" size="sm" onClick={() => set("extra_headers", hdrs.filter((_, j) => j !== i))} aria-label="Remove header"><Trash2 className="h-3.5 w-3.5" /></Button></div>)}
+          <Input className="w-56 font-mono" aria-label={`Header ${i + 1} name`} placeholder="X-CSRF-Token" value={h.name} onChange={(e) => setHdr(i, "name", e.target.value)} data-testid={`${testPrefix}-hdr-name-${i}`} />
+          <Input className="flex-1 font-mono" type="password" autoComplete="off" aria-label={`Header ${i + 1} value`} placeholder="value" value={h.value} onChange={(e) => setHdr(i, "value", e.target.value)} data-testid={`${testPrefix}-hdr-value-${i}`} />
+          <Button variant="ghost" size="sm" onClick={() => set("extra_headers", hdrs.filter((_, j) => j !== i))} aria-label={`Remove header ${i + 1}`}><Trash2 className="h-3.5 w-3.5" /></Button></div>)}
         {hdrs.length < 10 && <Button variant="outline" size="sm" onClick={() => set("extra_headers", [...hdrs, { name: "", value: "" }])} data-testid={`${testPrefix}-hdr-add`}><Plus className="h-3.5 w-3.5" />Add header</Button>}
+        </div>
       </div>
     </div>
   );

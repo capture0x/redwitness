@@ -15,6 +15,7 @@ import { Check_, Meter, Toggle } from "@/components/ui/misc";
 import BiasNotice from "@/components/BiasNotice";
 import Dropzone from "@/components/Dropzone";
 import QuickScan from "@/components/QuickScan";
+import { LoadNotice, loaded } from "@/components/ListDisplay";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { protectedError, splitProtected } from "@/lib/protected";
@@ -28,8 +29,11 @@ const STEPS = [
 
 export default function NewTest() {
   const router = useRouter();
-  const { data: scopes } = usePoll(() => api("/scopes"), 0);
-  const { data: libs, reload: reloadLibs } = usePoll(() => api("/libraries"), 0);
+  const scopesQuery = usePoll(() => api("/scopes"), 0);
+  const libsQuery = usePoll(() => api("/libraries"), 0);
+  const { data: scopes } = scopesQuery;
+  const { data: libs, reload: reloadLibs } = libsQuery;
+  const scopesFailed = !loaded(scopesQuery) && scopesQuery.error !== null;
   const { data: savedTargets } = usePoll(() => api("/targets"), 0);
   const { data: meta } = usePoll(() => api("/meta"), 0);
   const { data: fwCat } = usePoll(() => api("/frameworks"), 0);
@@ -100,7 +104,8 @@ export default function NewTest() {
         {[["quick", "Quick scan"], ["custom", "Custom test"]].map(([k, l]) => <button key={k} role="tab" aria-selected={mode === k} data-testid={`mode-${k}`} onClick={() => setMode(k as any)} className={cn("rounded-lg px-4 py-1.5 text-sm font-medium transition", mode === k ? "bg-white/10 text-white shadow-glow" : "text-slate-400 hover:text-white")}>{l}</button>)}
       </div>
       {mode === "quick" && <QuickScan />}
-      {mode === "custom" && scopes && valid.length === 0 && <Notice tone="red"><b>{noUsableScope(scopes)}</b> A test cannot start without a valid, signed scope. Create and sign one on the <Link href="/scopes" className="underline">Scopes</Link> page.</Notice>}
+      {mode === "custom" && <LoadNotice query={scopesQuery} what="Scopes" />}
+      {mode === "custom" && loaded(scopesQuery) && valid.length === 0 && <Notice tone="red"><b>{noUsableScope(scopes)}</b> A test cannot start without a valid, signed scope. Create and sign one on the <Link href="/scopes" className="underline">Scopes</Link> page.</Notice>}
       {err && <Notice tone="red">{typeof err === "string" ? err : err.message}{typeof err !== "string" && err.reason && <span className="ml-2 font-mono text-xs opacity-70">[{err.reason}]</span>}</Notice>}
 
       {mode === "custom" && <>
@@ -109,7 +114,7 @@ export default function NewTest() {
         {[
           { n: 1, t: "Add a target", d: savedTargets?.length ? `${savedTargets.length} saved` : "Where the LLM API lives", done: !!savedTargets?.length, href: "/targets" },
           { n: 2, t: "Upload a test file", d: up ? up.filename : f.libId ? "Library selected" : "PDF, DOCX or EML, or pick a library", done: !!f.libId, href: null },
-          { n: 3, t: "Start", d: valid.length ? "Review and launch below" : "Needs a signed scope (admin)", done: false, href: valid.length ? null : "/scopes" },
+          { n: 3, t: "Start", d: valid.length ? "Review and launch below" : scopesFailed ? "Scopes could not be loaded" : "Needs a signed scope (admin)", done: false, href: valid.length || scopesFailed ? null : "/scopes" },
         ].map((x) => { const inner = (<><div className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-semibold", x.done ? "bg-emerald-500/20 text-emerald-300" : "bg-white/10 text-slate-300")}>{x.done ? <Check className="h-4 w-4" /> : x.n}</div><div className="min-w-0"><div className="text-sm font-medium text-white">{x.t}</div><div className="truncate text-[11px] text-slate-500">{x.d}</div></div></>);
           return x.href ? <Link key={x.n} href={x.href} className="glass flex items-center gap-3 rounded-2xl p-4 transition hover:border-violet-400/40">{inner}</Link> : <div key={x.n} className="glass flex items-center gap-3 rounded-2xl p-4">{inner}</div>; })}
       </div>
@@ -137,19 +142,19 @@ export default function NewTest() {
           <motion.div key={step} custom={dir} initial={{ opacity: 0, x: 40 * dir }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -40 * dir }} transition={{ duration: 0.25 }}>
             {step === 0 && (
               <div className="grid gap-5 md:grid-cols-2">
-                <div><Label help="The scope is the signed permission slip: which addresses and attack types you may test, and how many tokens and requests you may spend. What should I enter? The system or app you are authorized to test.">Scope (signed)</Label><NativeSelect empty="No usable signed scope" value={f.scopeId} onChange={(e) => set("scopeId", e.target.value)}>{valid.map((s: any) => <option key={s.id} value={s.id}>{s.name} · v{s.version} · {s.client}</option>)}</NativeSelect></div>
+                <div><Label help="The scope is the signed permission slip: which addresses and attack types you may test, and how many tokens and requests you may spend. What should I enter? The system or app you are authorized to test.">Scope (signed)</Label><NativeSelect empty={scopesFailed ? "Scopes could not be loaded" : "No usable signed scope"} value={f.scopeId} onChange={(e) => set("scopeId", e.target.value)}>{valid.map((s: any) => <option key={s.id} value={s.id}>{s.name} · v{s.version} · {s.client}</option>)}</NativeSelect></div>
                 <div className={cn("flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] p-4", f.compare ? "md:col-span-2" : "")} data-testid="compare-toggle">
                   <div className="flex items-center gap-3"><GitCompareArrows className="h-5 w-5 text-violet-300" /><div><div className="text-sm font-medium text-white">Compare multiple targets (A/B benchmark)</div><div className="text-xs text-slate-500">Send the same test set to 2-4 endpoints of this scope and compare the models</div></div></div>
                   <Toggle checked={f.compare} disabled={!f.compare && llmEps.length < 2} onCheckedChange={(v) => set("compare", v)} />
                 </div>
                 {!f.compare && <div><Label help="Which address from the scope this test should hit.">Endpoint</Label><NativeSelect empty={scope ? "This scope has no endpoint to test" : "Pick a scope first"} value={f.endpoint} onChange={(e) => set("endpoint", e.target.value)}>{llmEps.map((e: any) => <option key={e.url} value={e.url}>{e.model} - {e.url}</option>)}</NativeSelect></div>}
                 {f.compare ? (
-                  <div className="md:col-span-2"><Label>Targets <span className="text-slate-600">(choose 2-4; every one must be an endpoint of the signed scope)</span></Label>
+                  <div className="md:col-span-2"><Label id="compare-targets-label">Targets <span className="text-slate-600">(choose 2-4; every one must be an endpoint of the signed scope)</span></Label>
                     {llmEps.length < 2 && <div className="mb-2 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-sm text-slate-400" data-testid="compare-empty">{!scope ? "Pick a scope first." : `Comparing needs at least two endpoints in the scope; this one has ${llmEps.length}. Add more in a new scope version, or turn comparing off.`}</div>}
-                    <div className="space-y-2">{llmEps.map((e: any) => { const on = f.targets.includes(e.url); return (
+                    <div className="space-y-2" role="group" aria-labelledby="compare-targets-label">{llmEps.map((e: any) => { const on = f.targets.includes(e.url); return (
                       <div key={e.url} className={cn("rounded-xl border px-3.5 py-2.5 transition", on ? "border-violet-400/50 bg-violet-500/10" : "border-white/10 bg-white/[0.03]")}>
                         <label className="flex cursor-pointer items-center gap-3 text-sm text-slate-200"><Check_ checked={on} onCheckedChange={(v) => set("targets", v ? [...f.targets, e.url].slice(0, 4) : f.targets.filter((x: string) => x !== e.url))} /><span className="font-medium">{e.model}</span><span className="truncate font-mono text-xs text-slate-500">{e.url}</span></label>
-                        {on && <Input type="password" autoComplete="off" className="mt-2" value={f.keys[e.url] || ""} onChange={(x) => set("keys", { ...f.keys, [e.url]: x.target.value })} placeholder={e.api_key_env ? `API key (empty: $${e.api_key_env})` : "API key (optional)"} />}
+                        {on && <Input type="password" autoComplete="off" className="mt-2" aria-label={`API key for ${e.model} (${e.url})`} value={f.keys[e.url] || ""} onChange={(x) => set("keys", { ...f.keys, [e.url]: x.target.value })} placeholder={e.api_key_env ? `API key (empty: $${e.api_key_env})` : "API key (optional)"} />}
                       </div>); })}</div>
                     <Hint>Keys are kept in memory for the runs only. Each target gets its own run with its own limits from the scope, so the models are compared on identical tests.</Hint>
                     <div className="mt-3"><Label>Benchmark name <span className="text-slate-600">(optional)</span></Label><Input value={f.bLabel} maxLength={100} onChange={(e) => set("bLabel", e.target.value)} placeholder="e.g. Llama 3 vs GPT-4o · OWASP set" /></div></div>
@@ -198,6 +203,7 @@ export default function NewTest() {
               ) : (
               <div className="grid gap-6 md:grid-cols-2">
                 <div><Label help="The set of test messages to send. If you have none yet, import the ready-made OWASP templates in Test Library.">Test library</Label><NativeSelect value={f.libId} onChange={(e) => set("libId", e.target.value)}>{libs?.map((l: any) => <option key={l.id} value={l.id}>{l.name} v{l.version} - {l.cases} cases</option>)}</NativeSelect>
+                  <LoadNotice query={libsQuery} what="Test libraries" />
                   {libs && libs.length === 0 && <Hint className="text-amber-300">First load a library into the <Link href="/library" className="underline">Test Library</Link>.</Hint>}</div>
                 <div>
                   <Label>Categories <span className="text-slate-600">(those the scope allows)</span></Label>

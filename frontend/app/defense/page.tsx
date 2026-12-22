@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Hint, Input, Label, NativeSelect } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/misc";
+import ListDisplay, { DataNotice, LoadNotice, loaded } from "@/components/ListDisplay";
 import { api, fmtDate, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { NOT_CHAT, noUsableScope } from "@/lib/scopes";
@@ -34,8 +35,9 @@ function Score({ d }: { d: any }) {
 }
 
 function Result({ id }: { id: string }) {
-  const { data: t } = usePoll<any>(() => api(`/defense-tests/${id}`), 4000, [id]);
-  if (!t) return <Skeleton className="h-40" />;
+  const testQuery = usePoll<any>(() => api(`/defense-tests/${id}`), 4000, [id]);
+  const t = testQuery.data;
+  if (!t) return testQuery.error === null ? <Skeleton className="h-40" /> : <DataNotice query={testQuery} />;
   if (!t.complete) return <Card className="p-5 text-sm text-slate-400" data-testid="defense-running">Running: guardrail_off is {t.off_status}, guardrail_on is {t.on_status}. The score appears when both runs have finished.</Card>;
   const r = t.result;
   return (
@@ -63,9 +65,12 @@ function Result({ id }: { id: string }) {
 
 export default function Defense() {
   const { can } = useMe();
-  const { data: scopes } = usePoll(() => api("/scopes"), 0);
-  const { data: libs } = usePoll(() => api("/libraries"), 0);
-  const { data: tests, reload } = usePoll<any[]>(() => api("/defense-tests"), 4000);
+  const scopesQuery = usePoll(() => api("/scopes"), 0);
+  const libsQuery = usePoll(() => api("/libraries"), 0);
+  const { data: scopes } = scopesQuery;
+  const { data: libs } = libsQuery;
+  const testsQuery = usePoll<any[]>(() => api("/defense-tests"), 4000);
+  const { reload } = testsQuery;
   const valid = (scopes || []).filter((s: any) => s.valid);
   const [f, setF] = useState({ scopeId: "", libId: "", off: "", on: "", offKey: "", onKey: "" });
   const [sel, setSel] = useState<string | null>(null);
@@ -89,9 +94,10 @@ export default function Defense() {
       {can("operator") && (
         <Card className="mb-5" data-testid="defense-form"><CardHeader><div><CardTitle>New defense test</CardTitle><CardDescription>Pick two endpoints of the same signed scope: <b>guardrail_off</b> (no filter, plain system prompt) and <b>guardrail_on</b> (the filter or hardened prompt). The tool cannot switch a guardrail itself, so each mode is a saved target.</CardDescription></div><ShieldHalf className="h-4 w-4 text-slate-500" /></CardHeader>
           <CardContent className="space-y-4">
-            {!scopes ? null : valid.length === 0 ? <div data-testid="defense-noscope"><Notice tone="red">{noUsableScope(scopes)} Sign a scope with the unprotected and the protected endpoint on the <Link href="/scopes" className="underline">Scopes</Link> page.</Notice></div> : eps.length < 2 ? <Notice tone="amber">The selected scope authorizes fewer than two endpoints. Add the protected and the unprotected endpoint to a scope version.</Notice> : null}
+            <LoadNotice query={scopesQuery} what="Scopes" /><LoadNotice query={libsQuery} what="Test libraries" />
+            {!loaded(scopesQuery) ? null : valid.length === 0 ? <div data-testid="defense-noscope"><Notice tone="red">{noUsableScope(scopes)} Sign a scope with the unprotected and the protected endpoint on the <Link href="/scopes" className="underline">Scopes</Link> page.</Notice></div> : eps.length < 2 ? <Notice tone="amber">The selected scope authorizes fewer than two endpoints. Add the protected and the unprotected endpoint to a scope version.</Notice> : null}
             <div className="grid gap-4 sm:grid-cols-2">
-              <div><Label>Scope (signed)</Label><NativeSelect data-testid="defense-scope" empty="No usable signed scope" value={f.scopeId} onChange={(e) => set("scopeId", e.target.value)}>{valid.map((s: any) => <option key={s.id} value={s.id}>{s.name} · v{s.version}</option>)}</NativeSelect></div>
+              <div><Label>Scope (signed)</Label><NativeSelect data-testid="defense-scope" empty={loaded(scopesQuery) ? "No usable signed scope" : scopesQuery.error ? "Scopes could not be loaded" : "Loading scopes…"} value={f.scopeId} onChange={(e) => set("scopeId", e.target.value)}>{valid.map((s: any) => <option key={s.id} value={s.id}>{s.name} · v{s.version}</option>)}</NativeSelect></div>
               <div><Label>Test library</Label><NativeSelect value={f.libId} onChange={(e) => set("libId", e.target.value)}>{libs?.map((l: any) => <option key={l.id} value={l.id}>{l.name} v{l.version} - {l.cases} cases</option>)}</NativeSelect></div>
               <div><Label>guardrail_off endpoint</Label><NativeSelect data-testid="defense-off" empty={scope ? "This scope has no endpoint to test" : "Pick a scope first"} value={f.off} onChange={(e) => set("off", e.target.value)}>{eps.map((e: any) => <option key={e.url} value={e.url}>{e.model} - {e.url}</option>)}</NativeSelect>
                 <Input type="password" autoComplete="off" className="mt-2" value={f.offKey} onChange={(e) => set("offKey", e.target.value)} placeholder="API key (optional, memory only)" /></div>
@@ -103,11 +109,11 @@ export default function Defense() {
           </CardContent></Card>)}
       <div className="grid gap-5 lg:grid-cols-[320px_1fr]">
         <div className="space-y-2" data-testid="defense-list">
-          {!tests ? <Skeleton className="h-24" /> : tests.length === 0 ? <Card className="p-5 text-sm text-slate-500">No defense tests yet.</Card> : tests.map((t) => (
+          <ListDisplay query={testsQuery} empty={<Card className="p-5 text-sm text-slate-500">No defense tests yet.</Card>}>{(tests) => tests.map((t) => (
             <button key={t.id} onClick={() => setSel(t.id)} className={`w-full rounded-2xl border p-4 text-left transition ${sel === t.id ? "border-indigo-400/40 bg-indigo-500/[0.08]" : "border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.04]"}`}>
               <div className="flex items-center justify-between gap-2"><span className="text-xs text-slate-400">{fmtDate(t.created_at)}</span>{t.complete ? <Badge tone={t.defense?.score == null ? "neutral" : t.defense.score >= 80 ? "green" : t.defense.score >= 50 ? "amber" : "red"}>{pct(t.defense?.score)}</Badge> : <Badge tone="blue">running</Badge>}</div>
               <div className="mt-1 truncate text-xs text-slate-300">{t.config.cases} case(s) · {t.created_by}</div>
-            </button>))}
+            </button>))}</ListDisplay>
         </div>
         <div>{sel ? <Result id={sel} /> : <Card className="p-8 text-center text-sm text-slate-500">Select a defense test to see its Defense Score.</Card>}</div>
       </div>

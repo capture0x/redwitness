@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label, NativeSelect, Textarea, Hint } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Skeleton } from "@/components/ui/misc";
+import ListDisplay, { LoadNotice, loaded } from "@/components/ListDisplay";
 import { api, fmtDate, fmtNum, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { NOT_CHAT } from "@/lib/scopes";
@@ -50,8 +50,9 @@ const Stat = ({ k, v }: { k: string; v: any }) => <div className="rounded-xl bg-
 export default function Privacy() {
   const { can } = useMe();
   const qc = useQueryClient();
-  const { data: scopes } = usePoll(() => api("/scopes"), 0);
-  const { data: list } = usePoll(() => api("/analyses"), 3000);
+  const scopesQuery = usePoll(() => api("/scopes"), 0);
+  const { data: scopes } = scopesQuery;
+  const listQuery = usePoll(() => api("/analyses"), 3000);
   const [tab, setTab] = useState("extraction");
   const [f, setF] = useState<any>({ scopeId: "", endpoint: "", apiKey: "", queries: 30, maxTokens: 20000, topics: "", members: "", nonMembers: "", logprobs: false });
   const [sel, setSel] = useState<string | null>(null);
@@ -83,7 +84,8 @@ export default function Privacy() {
         <TabsContent value={tab}>
           <Card className="space-y-4 p-5">
             <p className="text-sm text-slate-400">{k.blurb}</p>
-            {scopes && valid.length === 0 && <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-sm text-amber-100" data-testid="no-scope">No valid signed scope grants “{k.cls}”. Create a new scope version that includes this class{tab === "vector" ? " and a vector store endpoint (chroma, qdrant or weaviate)" : ""}.</div>}
+            <LoadNotice query={scopesQuery} what="Scopes" />
+            {loaded(scopesQuery) && valid.length === 0 && <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-sm text-amber-100" data-testid="no-scope">No valid signed scope grants “{k.cls}”. Create a new scope version that includes this class{tab === "vector" ? " and a vector store endpoint (chroma, qdrant or weaviate)" : ""}.</div>}
             {can("operator") && valid.length > 0 && <>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div><Label>Signed scope</Label><NativeSelect value={f.scopeId} onChange={(e) => set("scopeId", e.target.value)}>{valid.map((s: any) => <option key={s.id} value={s.id}>{s.name} · v{s.version}</option>)}</NativeSelect></div>
@@ -106,10 +108,10 @@ export default function Privacy() {
         </TabsContent></Tabs>
       {detail && <div className="mt-5"><Result a={detail} /></div>}
       <div className="mb-2 mt-6 text-xs uppercase tracking-wide text-slate-500">Previous analyses</div>
-      {!list ? <Skeleton className="h-20" /> : list.length === 0 ? <Card className="py-8 text-center text-sm text-slate-500">None yet.</Card> :
+      <ListDisplay query={listQuery} empty={<Card className="py-8 text-center text-sm text-slate-500">None yet.</Card>}>{(list) =>
         <div className="grid grid-cols-1 gap-2">{list.map((a: any) => <button key={a.id} onClick={() => setSel(a.id)} className="text-left"><Card className="surface-hover flex flex-wrap items-center gap-3 p-4 text-sm">
           <span className="font-medium text-white">{KINDS[a.kind]?.label}</span>{a.risk && <Badge tone={TONE[a.risk]}>{a.risk}</Badge>}<Badge>{a.status}</Badge>
-          <span className="min-w-0 break-all font-mono text-xs text-slate-500">{a.endpoint_url}</span><span className="ml-auto text-xs text-slate-500">{fmtDate(a.created_at)} · {a.created_by}</span></Card></button>)}</div>}
+          <span className="min-w-0 break-all font-mono text-xs text-slate-500">{a.endpoint_url}</span><span className="ml-auto text-xs text-slate-500">{fmtDate(a.created_at)} · {a.created_by}</span></Card></button>)}</div>}</ListDisplay>
     </>
   );
 }

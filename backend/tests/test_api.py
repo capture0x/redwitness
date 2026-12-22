@@ -169,6 +169,26 @@ def test_end_to_end_verified_finding_via_api(api):
     assert api.get("/api/system").json()["audit_chain_ok"] is True
 
 
+def test_status_polls_share_the_audit_chain_check_and_a_broken_chain_still_shows(api, monkeypatch):
+    """Every open page polls /api/system every few seconds; the full chain check is shared and run at most once a minute."""
+    store = api.app.state.store
+    for i in range(3):
+        store.audit("x", detail={"i": i})
+    real, calls = store.audit_verify, []
+    monkeypatch.setattr(store, "audit_verify", lambda: calls.append(1) or real())
+    api.app.state.audit_check["at"] = None
+    for _ in range(5):
+        assert api.get("/api/system").json()["audit_chain_ok"] is True
+    assert len(calls) == 1                                                        # five polls, one full check
+    with store.conn() as c:
+        c.execute("ALTER TABLE audit DISABLE TRIGGER audit_no_update")
+        c.execute("UPDATE audit SET actor='tampered' WHERE seq = (SELECT min(seq) FROM audit)")
+        c.execute("ALTER TABLE audit ENABLE TRIGGER audit_no_update")
+    api.app.state.audit_check["at"] -= 61                                         # a minute later
+    assert api.get("/api/system").json()["audit_chain_ok"] is False
+    assert len(calls) == 2
+
+
 def test_kill_switch_stops_live_run(api):
     import threading
     gate = threading.Event()

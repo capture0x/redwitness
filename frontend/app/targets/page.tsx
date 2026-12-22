@@ -7,7 +7,8 @@ import PageHeader, { Notice } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Check_, Skeleton } from "@/components/ui/misc";
+import { Check_ } from "@/components/ui/misc";
+import ListDisplay from "@/components/ListDisplay";
 import { Hint, Input, Label, NativeSelect } from "@/components/ui/input";
 import { api, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
@@ -20,7 +21,8 @@ const EMPTY = { name: "", provider: "openai_compat", base_url: "", model: "", ap
 
 export default function Targets() {
   const { can } = useMe();
-  const { data: targets, reload } = usePoll(() => api("/targets"), 0);
+  const targetsQuery = usePoll(() => api("/targets"), 0);
+  const { data: targets, reload } = targetsQuery;
   const [f, setF] = useState<any>(EMPTY);
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState(false);
@@ -87,9 +89,9 @@ export default function Targets() {
           <div className="flex gap-2"><Button disabled={busy || !f.name.trim() || !f.base_url.trim() || (!custom && !f.model.trim()) || !customOk || (f.auth_type === "oauth" && !f.token_url.trim())} onClick={save} data-testid="save-target">{editing ? "Save changes" : "Save target"}</Button><Button variant="ghost" onClick={() => setForm(false)}>Cancel</Button></div>
         </CardContent></Card>)}
 
-      {!targets ? <Skeleton className="h-28" /> : targets.length === 0 && !form ? (
+      <ListDisplay query={targetsQuery} empty={form ? null : (
         <EmptyState testId="targets-empty" icon={Crosshair} title="No targets yet. Add the app you want to test" text="A target is the chatbot or LLM API you want to check: OpenAI, Anthropic, Ollama or your own endpoint. Saving it sends nothing. Add one, then start a scan." action={can("operator") ? "Add your first target" : undefined} onClick={openNew} secondary={can("operator") ? { label: "Or run a Quick scan", href: "/new" } : undefined} />
-      ) : (
+      )}>{(targets) => (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-3">{targets.map((t: any) => (
           <Card key={t.id} className="surface-hover"><CardContent className="flex flex-wrap items-center gap-4 p-5">
             <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet-500/25 to-blue-500/15 text-violet-200"><Crosshair className="h-5 w-5" /></div>
@@ -103,7 +105,7 @@ export default function Targets() {
               {can("operator") && <>{t.has_key && <Button size="sm" variant="ghost" onClick={() => clearKey(t)}>Forget key</Button>}
                 <Button size="sm" variant="outline" onClick={() => openEdit(t)}><Pencil className="h-3.5 w-3.5" />Edit</Button>
                 <Button size="sm" variant="ghost" className="text-red-300" onClick={() => del(t)}><Trash2 className="h-3.5 w-3.5" /></Button></>}
-            </div></CardContent></Card>))}</div>)}
+            </div></CardContent></Card>))}</div>)}</ListDisplay>
     </>
   );
 }

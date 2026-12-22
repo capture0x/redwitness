@@ -56,6 +56,10 @@ pre { @apply whitespace-pre-wrap break-words; }
 .recharts-tooltip-wrapper { outline: none; }
 .recharts-surface:focus { outline: none; }
 
+/* Card entrance (sign-in page). Pure CSS, so it plays before the page script loads and is skipped below for reduced motion. */
+@keyframes card-enter { from { opacity: 0; transform: translateY(24px) scale(0.97); } }
+.card-enter { animation: card-enter 0.5s ease-out both; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;
@@ -63,4 +67,5 @@ pre { @apply whitespace-pre-wrap break-words; }
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+  .card-enter { animation: none; }
 }

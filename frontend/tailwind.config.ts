@@ -1,5 +1,6 @@
 import type { Config } from "tailwindcss";
 import animate from "tailwindcss-animate";
+import plugin from "tailwindcss/plugin";
 
 const v = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`;
 const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
@@ -45,5 +46,10 @@ export default {
       animation: { float: "float 6s ease-in-out infinite", blink: "blink 1.1s steps(2,start) infinite", "pulse-ring": "pulseRing 1.8s ease-out infinite", "pulse-dot": "pulseDot 1.8s cubic-bezier(.2,.6,.3,1) infinite" },
     },
   },
-  plugins: [animate],
+  plugins: [
+    animate,
+    // land: a phone held sideways (short and wide), where a stacked form would push its button below the screen.
+    // ":root &" makes these rules win over sm: and other width rules, which Tailwind emits after plugin variants.
+    plugin(({ addVariant }) => addVariant("land", "@media (orientation: landscape) and (max-height: 500px) { :root & }")),
+  ],
 } satisfies Config;

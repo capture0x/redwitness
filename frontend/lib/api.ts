@@ -1,6 +1,6 @@
 "use client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 
 import { friendlyError, NETWORK_ERROR } from "./friendly";
 
@@ -42,7 +42,15 @@ export function usePoll<T>(fn: () => Promise<T>, ms = 3000, deps: any[] = []) {
     placeholderData: keepPreviousData,
   });
   const reload = useCallback(async () => { await q.refetch(); }, [q.refetch]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { data: (q.data ?? null) as T | null, error: q.error ? q.error.message : null, loading: q.isPending, fetching: q.isFetching, updatedAt: q.dataUpdatedAt, reload };
+  // A query that has never loaded goes back to "pending" and drops its error at every poll (and on Retry). Keep the last failure
+  // until a load succeeds, so a page does not flicker between "unavailable" and "loading". A new key (other filters) starts clean.
+  const key = JSON.stringify(deps);
+  const failure = useRef<{ key: string; message: string | null }>({ key, message: null });
+  if (failure.current.key !== key) failure.current = { key, message: null };
+  if (q.error) failure.current.message = q.error.message;
+  else if (q.isSuccess) failure.current.message = null;
+  const error = q.error ? q.error.message : failure.current.message;
+  return { data: (q.data ?? null) as T | null, error, loading: q.isPending && error === null, fetching: q.isFetching, updatedAt: q.dataUpdatedAt, reload };
 }
 
 export const fmtDate = (v: string | number | null | undefined) => {

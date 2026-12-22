@@ -613,7 +613,12 @@ The last active admin cannot be demoted. Every refused access is written to the 
 | Cannot reach the Docker daemon | Start Docker, or add your user to the `docker` group and sign in again |
 | The judge LLM is not configured | Add the key to `.env`, run `docker compose up -d`, then choose the model in *Settings → Judge LLM* |
 | Forgot the admin password | The first password is `REDWITNESS_ADMIN_PASSWORD` in `.env` (used only until it is changed). After that, another admin resets it on the *Users* page |
-| *Data unavailable* on the Overview, or a dash instead of a number | The summary could not be loaded: select **Retry**. A dash means the value is unknown; a measured zero is still shown as 0 |
+| *Too many failed attempts* at sign-in | Five wrong passwords lock that user for five minutes in every browser that has not signed in as them before. A browser that has signed in before has a limit of its own, so someone else's attempts do not lock it. Every failed attempt is in the audit log |
+| *The server cannot be reached. Trying again…* | The session check got no answer, for example while the server restarts. The page tries again every three seconds; nothing is lost and you are not signed out |
+| *Scopes could not be loaded.* in a form | The list of scopes did not load, so the form cannot tell whether one fits: select **Retry**. Only a list that loaded can say that no signed scope fits |
+| *Data unavailable* on a page or a card, or a dash instead of a number | That data could not be loaded: select **Retry**, or wait for the next refresh. A dash means the value is unknown; a measured zero is still shown as 0, and an empty list is only called empty after it was loaded |
+| *Unknown* or *Checking…* under Settings → System status | The status could not be read (yet); nothing is reported as missing or intact until it is. *Configured* means the settings and the key variable are present; it does not test the connection, a scan stops with a clear message when the model cannot be reached |
+| *Settings unavailable* | The settings could not be loaded, so the form is not shown and nothing can be saved over them: select **Retry** |
 | *Refresh failed* above a list | The page shows the last answer it received; check its time before you use the figures. It clears itself when the next refresh works |
 | *No findings recorded* | An empty list alone does not say that every message got an answer and was judged: open the run, which says how many messages got no answer |
 | The CSV has severities the list hides | The severity filter changes only the list on screen, so the button reads *CSV (all severities)*. With the status *All*, the CSV leaves out false positives |

@@ -19,7 +19,41 @@ export const NativeSelect = React.forwardRef<HTMLSelectElement, React.SelectHTML
   );
 });
 NativeSelect.displayName = "NativeSelect";
-export const Label = ({ className, help, children, ...p }: React.LabelHTMLAttributes<HTMLLabelElement> & { help?: string }) => (
-  <label className={cn("mb-1.5 text-[13px] font-medium text-slate-300", help ? "flex items-center gap-1.5" : "block", className)} {...p}>{children}{help && <InfoTip text={help} />}</label>
-);
+const CONTROL = "input:not([type=hidden]),select,textarea,button[role=switch],button[role=checkbox]";
+/** The one form control a label stands for: the next sibling (or the one after it) that is or holds exactly one control. */
+function controlAfter(label: HTMLLabelElement): HTMLElement | null {
+  let n = label.nextElementSibling;
+  for (let hop = 0; n && hop < 2; hop++, n = n.nextElementSibling) {
+    if (n.tagName === "LABEL") return null;
+    const found = n.matches(CONTROL) ? [n] : Array.from(n.querySelectorAll(CONTROL));
+    if (found.length === 1) return found[0] as HTMLElement;
+    if (found.length > 1) return null;                       // more than one: do not guess
+  }
+  return null;
+}
+
+/** A label is tied to the control that follows it (clicking it focuses the control, screen readers announce it), without every
+ *  page having to pass ids. An explicit `htmlFor` wins. With `help`, the control's name is the label text only, not the help text. */
+export const Label = ({ className, help, children, htmlFor, ...p }: React.LabelHTMLAttributes<HTMLLabelElement> & { help?: string }) => {
+  const ref = React.useRef<HTMLLabelElement>(null);
+  const autoId = React.useId();
+  React.useEffect(() => {                                    // after every render: a control can appear later (conditional fields)
+    const label = ref.current;
+    if (!label || htmlFor) return;
+    const ctl = controlAfter(label);
+    const own = ctl && Array.from((ctl as HTMLInputElement).labels || []).some((l) => l !== label);
+    if (!ctl || own) { label.removeAttribute("for"); return; }     // none, or it already has a label of its own
+    if (!ctl.id) ctl.id = autoId;
+    label.htmlFor = ctl.id;
+    // the help icon has no text, only an aria-label: textContent is the label text alone. Named here unless the page named the field.
+    if (help && (ctl.hasAttribute("data-label-name") || (!ctl.hasAttribute("aria-label") && !ctl.hasAttribute("aria-labelledby")))) {
+      ctl.setAttribute("aria-label", (label.textContent || "").trim()); ctl.setAttribute("data-label-name", "");
+    }
+  });
+  return (
+    <label ref={ref} htmlFor={htmlFor} className={cn("mb-1.5 text-[13px] font-medium text-slate-300", help ? "flex items-center gap-1.5" : "block", className)} {...p}>
+      {children}{help && <InfoTip text={help} />}
+    </label>
+  );
+};
 export const Hint = ({ className, ...p }: React.HTMLAttributes<HTMLParagraphElement>) => <p className={cn("mt-1.5 text-xs leading-5 text-slate-400", className)} {...p} />;

@@ -11,6 +11,7 @@ import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Meter, Skeleton } from "@/components/ui/misc";
+import { DataNotice } from "@/components/ListDisplay";
 import { api, fmtDate, fmtNum, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { Textarea } from "@/components/ui/input";
@@ -20,11 +21,13 @@ export default function RunPage() {
   const { id } = useParams<{ id: string }>();
   const { can } = useMe();
   const [reportOpen, setReportOpen] = useState(false);
-  const { data: r, error } = usePoll(() => api(`/runs/${id}`), 2000, [id]);
+  const runQuery = usePoll(() => api(`/runs/${id}`), 2000, [id]);
+  const { data: r, error } = runQuery;
   const { data: meta } = usePoll(() => api("/meta"), 0);
   const { data: reasons } = usePoll(() => api("/reasons"), 0);
   const classes = Object.fromEntries((meta?.attack_classes || []).map((c: any) => [c.id, c.label]));
-  if (error) return <Notice tone="red">{error}</Notice>;
+  // never loaded: the reason (e.g. "Run not found."); loaded before and only a refresh failed: the run stays on screen with a notice
+  if (!r && error) return <Notice tone="red">{error}</Notice>;
   if (!r) return <div className="space-y-4"><Skeleton className="h-12 w-72" /><Skeleton className="h-32" /><Skeleton className="h-64" /></div>;
   const s = r.snapshot || {}, L = r.limits;
   const why = (code: string) => reasons?.find((x: any) => x.code === code)?.explanation;
@@ -35,6 +38,7 @@ export default function RunPage() {
   const meters = L ? [["Token", s.tokens_used ?? r.tokens_used, L.max_total_tokens], ["Requests", s.requests ?? r.requests, L.max_requests], ["Conversations", s.conversations ?? r.conversations, L.max_conversations], ["Duration (s)", Math.round(s.elapsed_seconds ?? 0), L.max_duration_seconds]] : [];
   return (
     <>
+      <DataNotice query={runQuery} />
       <Link href="/" className="mb-3 inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-300"><ArrowLeft className="h-3.5 w-3.5" />Dashboard</Link>
       <PageHeader title={r.config?.library?.name || "Run"} sub={`${r.config?.model} · ${r.endpoint_url} · ${fmtDate(r.created_at)}`}
         right={<>

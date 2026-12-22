@@ -28,6 +28,7 @@ import time
 from dataclasses import dataclass
 
 COOKIE = "rl_session"
+DEVICE_COOKIE, DEVICE_DAYS = "rl_device", 365        # "this browser signed in before": see login()
 CSRF_HEADER = "x-redwitness-csrf"
 MIN_PASSWORD = 12
 MAX_FAILURES, LOCK_SECONDS = 5, 300
@@ -191,12 +192,30 @@ class Auth:
             return None
         return Principal(u["username"], u["role"])
 
+    # -------- known browsers (lockout)
+    def device_token(self, username: str) -> str:
+        """Set after a successful sign-in. It proves nothing about identity (the password is still required); it only means
+        "this browser has signed in as this user before", so that other people's failed attempts do not lock it out."""
+        nonce = secrets.token_urlsafe(12)
+        return nonce + "." + hmac.new(self._secret, b"reconloop-device-v1" + f"{username}\n{nonce}".encode(), hashlib.sha256).hexdigest()
+
+    def _device(self, token: str | None, username: str) -> str | None:
+        nonce, _, sig = (token or "").partition(".")
+        if not nonce or len(token or "") > 200 or not (token or "").isascii():     # a cookie header can carry any Latin-1 byte
+            return None
+        good = hmac.new(self._secret, b"reconloop-device-v1" + f"{username}\n{nonce}".encode(), hashlib.sha256).hexdigest()
+        return nonce if hmac.compare_digest(sig, good) else None
+
     # -------- login
-    def login(self, username: str, password: str, client: str) -> tuple[str, dict]:
+    def login(self, username: str, password: str, client: str, device: str | None = None) -> tuple[str, dict]:
+        """Five failed attempts lock a sign-in for five minutes. Behind the web interface every request comes from the same proxy
+        address, so `client` alone would let anyone lock the admin out. A browser that signed in as this user before (`device`, a signed
+        cookie) therefore has a counter of its own: it is not locked by other people's attempts, and is itself locked after five."""
         if not self.configured:
             raise AuthError(503, "Authentication is not configured: set REDWITNESS_ADMIN_PASSWORD (at least 12 characters); "
                                  "the server is never run without a password.")
-        key, now = f"{client}|{username}", self._clock()
+        known = self._device(device, username)
+        key, now = (f"device:{known}|{username}" if known else f"{client}|{username}"), self._clock()
         recent = [t for t in self._fails.get(key, []) if now - t < LOCK_SECONDS]
         if len(recent) >= MAX_FAILURES:
             raise AuthError(429, f"Too many failed attempts; try again in {int(LOCK_SECONDS - (now - recent[0]))} s.")

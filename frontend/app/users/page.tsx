@@ -3,6 +3,7 @@ import { useState } from "react";
 import { KeyRound, ShieldCheck, UserCheck, UserPlus, UserX } from "lucide-react";
 import { api, fmtDate, usePoll } from "@/lib/api";
 import PageHeader, { Notice } from "@/components/PageHeader";
+import { ListNotice } from "@/components/ListDisplay";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,7 +20,8 @@ const TONE: Record<string, any> = { admin: "violet", operator: "blue", viewer: "
 
 export default function UsersPage() {
   const { me } = useMe();
-  const { data: users, reload } = usePoll(() => api("/users"), 0);
+  const usersQuery = usePoll(() => api("/users"), 0);
+  const { data: users, reload } = usersQuery;
   const [f, setF] = useState({ username: "", password: "", role: "viewer" });
   const [reset, setReset] = useState<{ username: string; password: string } | null>(null);
   const [msg, setMsg] = useState<{ t: "green" | "red"; m: string } | null>(null);
@@ -33,8 +35,9 @@ export default function UsersPage() {
           <Card key={r} className="p-4"><div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-violet-300" /><Badge tone={TONE[r]}>{ROLE_LABEL[r]}</Badge></div><p className="mt-2 text-xs text-slate-400">{ROLE_DESC[r]}</p></Card>))}
       </div>
       <div className="grid gap-5 lg:grid-cols-3">
-        <Card className="lg:col-span-2 overflow-hidden"><CardHeader><div><CardTitle>Accounts</CardTitle><CardDescription>{users?.length ?? 0} users</CardDescription></div></CardHeader>
+        <Card className="lg:col-span-2 overflow-hidden"><CardHeader><div><CardTitle>Accounts</CardTitle><CardDescription>{Array.isArray(users) ? `${users.length} users` : "-"}</CardDescription></div></CardHeader>
           <CardContent className="p-0 pt-3">
+            <div className="px-5"><ListNotice query={usersQuery} /></div>
             <div className="overflow-x-auto"><table className="min-w-[600px] w-full text-sm"><thead><tr className="border-b border-white/[0.07] text-left text-[11px] uppercase tracking-wider text-slate-500"><th className="px-5 py-2">User</th><th>Role</th><th>Last sign-in</th><th className="pr-5 text-right">Actions</th></tr></thead>
               <tbody>{users?.map((u: any) => (
                 <tr key={u.username} className="border-b border-white/[0.05]">

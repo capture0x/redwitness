@@ -2,6 +2,28 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## [1.9.3](https://github.com/capture0x/redwitness/releases/tag/v1.9.3) - 2026-12-22
+
+### Fixed
+
+- **Sign-in on a phone held sideways:** the name now sits beside the fields, so the **Sign in** button is on the screen without scrolling (checked at 844×390, 740×360, 667×375 and 568×320 pixels, also with an error message shown). Upright phones, tablets and desktops look exactly as before.
+- **Reduced motion on the sign-in page:** with the system's reduced-motion setting on, the sign-in card appears at once; in 1.9.2 it still faded in. The entrance is now plain CSS, so it also plays before the page script has loaded.
+- **Required sign-in fields:** the username and password fields are marked as required, so screen readers announce them as required. Nothing changes on screen: the **Sign in** button stays disabled until both are filled in.
+- **A list or a figure that could not be loaded is no longer shown as empty, as zero or as loading forever.** Targets, Scopes, Test Library, Users (it said "0 users"), Benchmarks, Model Supply Chain, MCP Servers, A2A Agents, Privacy & Extraction, Defense Efficacy, OWASP Compliance (its counters showed 0), Compliance Suite, the tabs of the AI Security Suite and the Recent activity, Model comparison and OWASP cards of the Overview now say *Data unavailable* with a **Retry** button. When a later refresh fails, the earlier rows stay with *Refresh failed* and the time of the data.
+- **No flicker while data cannot be loaded.** A page whose data could not be loaded switched back to its loading state at every refresh (every few seconds) and the **Retry** button disappeared each time; this also affected the Overview, Findings and the sidebar status. The message now stays until a load works, and the page recovers by itself when it does.
+- **Settings:** when the settings cannot be loaded the page says *Settings unavailable* instead of showing default values, and **Save** is not offered (before, it reported "Settings saved." without saving anything). When the system status cannot be read, it shows *Checking…* or *Unknown* instead of "missing", "not configured" or an audit chain marked "intact". The status notes that *configured* does not test the connection, and the adversarial verifier says when it reuses the judge's model, so its second opinion is not independent.
+- **Five wrong passwords no longer lock everyone out.** Behind the web interface every sign-in comes from the same proxy address, so five wrong passwords from anyone locked that account in every browser for five minutes. A browser that has signed in as that user before now has a counter of its own: other people's attempts do not lock it, and it is itself locked after five wrong passwords. Every other browser is locked as before. The browser keeps a signed cookie for this; it proves nothing on its own, the password is still required.
+- **Typing before the sign-in page has fully loaded.** A name typed, or filled in by a password manager, before the page script had loaded was shown but not sent: the sign-in went to *admin* and failed. What is in the fields is now what is sent.
+- **A short network problem no longer signs you out.** When the session check got no answer (the server restarting, the network down, a request cut off by a page load), the page went to the sign-in page. It now says that the server cannot be reached, tries again every three seconds and carries on when it answers. A session that has really ended still goes to the sign-in page.
+- **A run or a benchmark stays on screen when a refresh fails.** The run and benchmark pages replaced everything with an error when one refresh failed. They now keep what was loaded, with *Refresh failed* and the time of the data. A run that does not exist still says so.
+- **Forms no longer say "no scope" when the scopes could not be loaded.** New Test, the OWASP scan, Defense Efficacy, MCP Servers, A2A Agents, Privacy & Extraction, campaigns, CI tokens and the assistant said *No usable signed scope* or *No signed scope covers…* when the list failed to load, and MCP Servers and A2A Agents briefly said it while it was loading. They now say *Scopes could not be loaded.* (or *Test libraries could not be loaded.*) with **Retry**.
+- **Field labels belong to their fields on every page.** Clicking a label puts the cursor in its field and screen readers announce the field by its label; before, this worked only on the sign-in page. A field's name is the label text, not its help text, and clicking a help icon no longer changes a field. A list of fields (extra headers, the targets to compare) is named by its label, and each field in it says which one it is (*Header 1 name*, *API key for …*).
+
+### Changed
+
+- **The audit chain is checked once a minute for the status display.** The status that every open page asks for every few seconds checked the whole audit log each time (about half a second for 100,000 entries). The full check is now shared and run at most once a minute, so a broken chain shows within a minute. Client reports still check it in full when they are made.
+- **Dependency audit:** CVE-2026-137940 in Pillow (ImageMath, integer division) has no fixed release yet and cannot be reached: neither RedWitness nor its dependencies use ImageMath. The CI check lists it as an accepted exception until a fixed Pillow is released.
+
 ## [1.9.2](https://github.com/capture0x/redwitness/releases/tag/v1.9.2) - 2026-12-16
 
 ### Fixed

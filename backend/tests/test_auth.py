@@ -89,6 +89,42 @@ def test_brute_force_lockout_is_per_user_and_recovers(fresh_db):
         assert codes.count("auth.failure") == 7 and "auth.login" in codes
 
 
+def test_a_known_browser_cookie_with_non_ascii_bytes_is_ignored_not_a_server_error(fresh_db):
+    """A cookie header may carry any byte (it arrives decoded as Latin-1). A broken rl_device cookie must count as no cookie."""
+    with TestClient(make(fresh_db, Auth(PW, clock=Clock()))) as c:
+        for raw in (b"rl_device=\xe9\xe9.\xe9\xe9", b"rl_device=abc.\xff" + b"0" * 63, "rl_device=\u00e9.x".encode("latin-1")):
+            assert c.post("/api/auth/login", json={"username": "admin", "password": "wrong-password-xyz"}, headers={"cookie": raw}).status_code == 401
+            assert c.post("/api/auth/login", json=LOGIN, headers={"cookie": raw}).status_code == 200
+            c.cookies.clear()
+
+
+def test_a_browser_that_signed_in_before_is_not_locked_out_by_other_peoples_attempts(fresh_db):
+    """Behind the web interface every request comes from the same proxy address, so five wrong passwords from anyone used to lock
+    the admin out of every browser. A browser that signed in before keeps a counter of its own."""
+    clock = Clock()
+    with TestClient(make(fresh_db, Auth(PW, clock=clock))) as c:
+        r = c.post("/api/auth/login", json=LOGIN)
+        known = r.cookies.get("rl_device")
+        assert r.status_code == 200 and known and "httponly" in r.headers.get_list("set-cookie")[-1].lower()
+        c.cookies.clear()                                                      # from here on: someone else, without that cookie
+        for _ in range(5):
+            assert c.post("/api/auth/login", json={"username": "admin", "password": "wrong-password-xyz"}).status_code == 401
+        assert c.post("/api/auth/login", json=LOGIN).status_code == 429       # their side stays locked, even with the right password
+        forged = known.split(".")[0] + "." + "0" * 64
+        other = c.app.state.auth.device_token("someone-else")                 # signed, but for another user
+        for bad in (forged, other, "garbage", "x" * 300):
+            assert c.post("/api/auth/login", json=LOGIN, headers={"cookie": f"rl_device={bad}"}).status_code == 429
+        r = c.post("/api/auth/login", json=LOGIN, headers={"cookie": f"rl_device={known}"})
+        assert r.status_code == 200                                             # the browser that signed in before still gets in
+        c.cookies.clear()
+        for _ in range(5):                                                      # and it is itself locked after five wrong passwords
+            assert c.post("/api/auth/login", json={"username": "admin", "password": "wrong-password-xyz"},
+                          headers={"cookie": f"rl_device={known}"}).status_code == 401
+        assert c.post("/api/auth/login", json=LOGIN, headers={"cookie": f"rl_device={known}"}).status_code == 429
+        clock.t += 301
+        assert c.post("/api/auth/login", json=LOGIN).status_code == 200
+
+
 def test_unknown_user_and_wrong_password_are_indistinguishable(fresh_db):
     with TestClient(make(fresh_db, Auth(PW))) as c:
         a = c.post("/api/auth/login", json={"username": "no-such-user", "password": "wrong-password-xyz"})

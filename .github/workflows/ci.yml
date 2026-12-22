@@ -86,7 +86,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: pip-audit (backend)
-        run: pip install pip-audit && pip-audit -r backend/requirements.txt
+        # CVE-2026-137940 (Pillow ImageMath: INT32_MIN divided by -1) has no fixed release yet. Neither RedWitness nor its dependencies call
+        # ImageMath, so it cannot be reached here. Remove this exception as soon as a fixed Pillow is released.
+        run: pip install pip-audit && pip-audit -r backend/requirements.txt --ignore-vuln CVE-2026-137940
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22

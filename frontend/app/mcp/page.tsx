@@ -3,12 +3,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { Loader2, Play, Plug, ShieldCheck } from "lucide-react";
 import EmptyState from "@/components/EmptyState";
+import ListDisplay, { LoadNotice, loaded } from "@/components/ListDisplay";
 import PageHeader, { Notice } from "@/components/PageHeader";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Label, NativeSelect } from "@/components/ui/input";
-import { Skeleton, Toggle } from "@/components/ui/misc";
+import { Toggle } from "@/components/ui/misc";
 import { api, fmtDate, usePoll } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { scanStop } from "@/lib/scanStops";
@@ -24,8 +25,10 @@ const AUTH_OK = new Set(["credential accepted", "credential required", "refused"
 /** Read-only MCP server audit: lists tools, prompts and resources (never calls a tool) and checks the definitions. Results are normal findings. */
 export default function McpPage() {
   const { can } = useMe();
-  const { data: scopes } = usePoll(() => api("/scopes"), 0);
-  const { data: scans, reload } = usePoll(() => api("/mcp-scans"), 3000);
+  const scopesQuery = usePoll(() => api("/scopes"), 0);
+  const { data: scopes } = scopesQuery;
+  const scansQuery = usePoll(() => api("/mcp-scans"), 3000);
+  const { reload } = scansQuery;
   const usable = (scopes || []).filter((s: any) => s.valid && s.attack_classes.includes("mcp_server_audit") && s.endpoints.some((e: any) => e.provider === "mcp"));
   const [f, setF] = useState({ scope_id: "", endpoint_url: "", auth_type: "none", auth_header: "", api_key: "", judge_review: false, dynamic: false, allow: "" });
   const [open, setOpen] = useState<string | null>(null);
@@ -51,7 +54,7 @@ export default function McpPage() {
       <PageHeader title="MCP Servers" sub="Read-only audit of Model Context Protocol servers: hidden instructions in tool descriptions, risky tools, leaked secrets, missing authentication and definitions that change between scans." />
       <Notice tone="blue"><ShieldCheck className="mr-1 inline h-4 w-4" />RedWitness only <b>lists</b> what the server offers (initialize, tools/list, prompts/list, resources/list). By default it never calls a tool, reads a resource or runs a command (the optional dynamic test below calls tools, only under a scope with the test-environment attestation), and every request goes through the signed scope. Only HTTP servers are spoken directly; a stdio server is audited through a stdio-to-HTTP bridge (see the feature guide).</Notice>
       {err && <Notice tone="red">{err}</Notice>}
-      {can("operator") && (usable.length === 0 ? (
+      {can("operator") && (!loaded(scopesQuery) ? <LoadNotice query={scopesQuery} what="Scopes" /> : usable.length === 0 ? (
         <div data-testid="mcp-no-scope"><Notice tone="amber"><b>No signed scope covers an MCP server yet.</b> In <Link href="/scopes" className="underline">Scopes</Link>, add the server's address with the provider <span className="font-mono">mcp</span>, tick <b>MCP server audit (read-only)</b> and sign.</Notice></div>
       ) : (
         <Card className="mb-6" data-testid="mcp-form"><CardContent className="grid gap-4 p-6 md:grid-cols-2">
@@ -75,9 +78,9 @@ export default function McpPage() {
           <div className="md:col-span-2"><Button data-testid="mcp-start" disabled={busy || !ep} onClick={start}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}Audit server</Button></div>
         </CardContent></Card>))}
 
-      {!scans ? <Skeleton className="h-28" /> : scans.length === 0 ? (
+      <ListDisplay query={scansQuery} empty={(
         <EmptyState testId="mcp-empty" icon={Plug} title="No MCP audits yet" text="Add an MCP server to a signed scope, then audit it here. Nothing is called on the server; only its tool, prompt and resource lists are read." />
-      ) : <div className="grid gap-3">{scans.map((s: any) => {
+      )}>{(scans) => <div className="grid gap-3">{scans.map((s: any) => {
         const m = s.mcp || {};
         return (
           <Card key={s.id} className="surface-hover" data-testid="mcp-scan"><CardContent className="space-y-3 p-5">
@@ -99,7 +102,7 @@ export default function McpPage() {
               {(m.prompts?.length > 0 || m.resources?.length > 0) && <div className="mt-2 text-xs text-slate-500">Also listed: {m.prompts?.length || 0} prompt(s), {m.resources?.length || 0} resource(s). {m.judge_reviewed ? `Judge reviewed ${m.judge_reviewed} description(s).` : ""}</div>}
             </div>}
           </CardContent></Card>);
-      })}</div>}
+      })}</div>}</ListDisplay>
     </>
   );
 }
