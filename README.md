@@ -230,7 +230,7 @@ Add your judge key to `.env` (for example `ANTHROPIC_API_KEY=...`), then run `do
 
 A Quick scan creates a normal 7-day signed scope with a fixed budget, saves the target and runs the full OWASP kit plus Crescendo, Markdown-leak and 12 jailbreak-technique checks (about 30 probes). Choose **Full scan** to add the extended kit (about 130 probes, larger budget). The target can speak the OpenAI chat-completions or Anthropic messages format, or be any other JSON chat API (see [Testing a web chatbot or a custom API](#testing-a-web-chatbot-or-a-custom-api)).
 
-**After a fix**, open the finding and press **Retest**: only that case runs again and the finding shows *Fixed* or *Still vulnerable* (a fixed finding leaves the risk score). The run page can also **compare** two runs: fixed, new, still open and not retested.
+**After a fix**, open the finding and press **Retest**: only that case runs again and the finding shows *Fixed* or *Still vulnerable* (a fixed finding leaves the risk score). The run page can also **compare** two runs: fixed, new, still open, unclear and not retested.
 
 A *Getting started* panel on the dashboard walks you through the same steps and ticks each one by itself. Empty pages tell you what to do next and every form field has an (i) tooltip.
 
@@ -335,7 +335,7 @@ curl -sf -H "Authorization: Bearer $REDWITNESS_TOKEN" -o redwitness.sarif \
 
 The SARIF file, like the JSON result, holds ids, titles, severities and OWASP categories only, never prompts, replies or judge rationales. Upload it with `github/codeql-action/upload-sarif`. Any run can also be downloaded as SARIF from its page. **Settings → Webhook** posts a signed summary to Slack, Teams, Mattermost or your own endpoint whenever a run finishes.
 
-Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, default all ten). The result is JSON with a `summary`, a findings list (no prompts, target responses or evidence text) and a `gate` object: `passed` is `false` when a **verified** finding is at least `fail_on` severe, and also when the scan did not complete, so an incomplete scan never passes a pipeline. A scan that completed but in which no reply was evaluated (for example because the target refused every message) does not pass either: `reason` is `nothing_tested`. Limits: 6 starts per minute and 2 concurrent scans per token. Every call is audited as `ci:<token name>`; scans run only under the signed scope and never use adaptive mode.
+Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, default all ten). The result is JSON with a `summary`, a findings list (no prompts, target responses or evidence text) and a `gate` object: `passed` is `false` when a **verified** finding is at least `fail_on` severe, and also when the scan did not complete, so an incomplete scan never passes a pipeline. A scan that completed but in which no reply was evaluated (for example because the target refused every message) does not pass either: `reason` is `nothing_tested`, or `no_verdict` when the judge could not decide any case. Limits: 6 starts per minute and 2 concurrent scans per token. Every call is audited as `ci:<token name>`; scans run only under the signed scope and never use adaptive mode.
 
 ## Features
 
@@ -399,7 +399,7 @@ Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, d
 <tr><td>Quick scan</td><td>Enter a URL, review the signed plan and run the full OWASP kit in one step</td></tr>
 <tr><td>Targets and auth types</td><td>OpenAI-compatible, Anthropic, any JSON chat API over HTTP or WebSocket; API key, cookie, custom header, extra headers or OAuth 2.0</td></tr>
 <tr><td>Cross-session leakage</td><td>Two identities: what one user shares must never reach another user or session; decided by code, replayed with new values</td></tr>
-<tr><td>Retest and compare</td><td>Retest one finding after a fix (Fixed / Still vulnerable) and compare two runs: fixed, new, still open, not retested</td></tr>
+<tr><td>Retest and compare</td><td>Retest one finding after a fix (Fixed / Still vulnerable) and compare two runs: fixed, new, still open, unclear, not retested</td></tr>
 <tr><td>Drag-and-drop uploads</td><td>Drop a PDF, DOCX or EML file, or a JSON / YAML test library</td></tr>
 <tr><td>CI/CD gate</td><td>Scoped, expiring API token; an incomplete scan never passes the gate</td></tr>
 </table>

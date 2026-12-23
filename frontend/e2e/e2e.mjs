@@ -209,7 +209,7 @@ async function runMock() {
   await page.goto(`${BASE}/runs/${run2}`, { waitUntil: "networkidle" });
   await page.getByTestId("compare-base").selectOption(run1); await page.waitForSelector("[data-testid=compare-result]", { timeout: 15000 });
   const cmpText = await page.getByTestId("compare-result").innerText();
-  check("compare: the run page compares two runs (fixed / new / still open / not retested)", (await page.getByTestId("compare-runs").count()) === 1 && /Fixed/.test(cmpText) && /Still open/.test(cmpText) && /Not retested/.test(cmpText), cmpText.slice(0, 120));
+  check("compare: the run page compares two runs (fixed / new / still open / unclear / not retested)", (await page.getByTestId("compare-runs").count()) === 1 && /Fixed/.test(cmpText) && /Still open/.test(cmpText) && /Unclear/.test(cmpText) && /Not retested/.test(cmpText), cmpText.slice(0, 120));
   await logout();
 
   // --- scope limit: a second scope with a small budget → planned/hard stop (API)

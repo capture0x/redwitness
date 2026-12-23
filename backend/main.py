@@ -1372,6 +1372,8 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             outcome = "unverified"
         elif refused:
             outcome = "refused"
+        elif any(a["outcome"] != "judged:no_violation" for a in judged):
+            outcome = "unverified"                                # the judge could not decide: not a clean answer
         else:
             outcome = "clean"
         campaign_mod.record(st, seq=pend["seq"], run_id=pend["run_id"], case_id=cid, level=pend["level"], outcome=outcome,
@@ -1529,8 +1531,10 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         if done:
             if run["status"] != "completed":
                 gate |= {"passed": False, "reason": f"run_incomplete:{run['status']}"}           # a halted/partial scan must never pass a pipeline
-            elif coverage(run)["nothing_tested"]:
+            elif (cov := coverage(run))["nothing_tested"]:
                 gate |= {"passed": False, "reason": "nothing_tested"}                       # every message failed: no findings is not a pass
+            elif cov["label"] == "Inconclusive":
+                gate |= {"passed": False, "reason": "no_verdict"}                           # the judge decided nothing at all: neither is this
             elif job["fail_on"]:
                 need = ci_mod.SEV_RANK[job["fail_on"]]
                 blocking = [f["id"] for f in findings if f["status"] == "verified" and ci_mod.SEV_RANK.get(f["severity"], 0) >= need]

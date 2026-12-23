@@ -7,13 +7,14 @@ import { Hint, Label, NativeSelect } from "@/components/ui/input";
 import { api, fmtDate, sevLabel, usePoll } from "@/lib/api";
 
 const GROUPS: [string, string, any, string][] = [
-  ["fixed", "Fixed", "green", "verified in the earlier run, tested again here and not found"],
+  ["fixed", "Fixed", "green", "verified in the earlier run, tested again here with a clear result: not found"],
   ["new", "New", "red", "verified here, not in the earlier run"],
   ["still_open", "Still open", "amber", "verified in both runs"],
+  ["unclear", "Unclear", "amber", "verified earlier, tested again here without a clear result (the judge could not decide, a finding that is not verified, or a case played only in part)"],
   ["not_retested", "Not retested", "neutral", "verified earlier, but this run did not test the case"],
 ];
 
-/** What changed between this run and an earlier one: fixed, new, still open and not retested findings (by test case). */
+/** What changed between this run and an earlier one: fixed, new, still open, unclear and not retested findings (by test case). */
 export default function CompareRuns({ run }: { run: any }) {
   const { data: runs } = usePoll(() => api("/runs"), 0);
   const others = (runs || []).filter((r: any) => r.id !== run.id && r.status !== "running" && !["mcp_scan", "a2a_scan"].includes(r.config?.kind || ""));
@@ -31,7 +32,7 @@ export default function CompareRuns({ run }: { run: any }) {
         {!same.length && <Hint>No other run of this target yet; runs of other targets are listed.</Hint>}</div>
       {cmp && <>
         {!cmp.same_target && <Hint className="text-amber-300">The two runs tested different targets.</Hint>}
-        <div className="grid gap-3 md:grid-cols-4" data-testid="compare-result">{GROUPS.map(([k, label, tone, help]) => (
+        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-5" data-testid="compare-result">{GROUPS.map(([k, label, tone, help]) => (
           <div key={k} className="rounded-xl border border-white/10 bg-white/[0.02] p-3" data-testid={`compare-${k}`}>
             <div className="flex items-center justify-between"><Badge tone={tone}>{label}</Badge><span className="text-lg font-semibold text-white">{cmp[k].length}</span></div>
             <p className="mt-1 text-[11px] text-slate-500">{help}</p>

@@ -490,8 +490,8 @@ Both outputs leave the installation, so neither carries prompts, target replies,
 
 ## Retest and run comparison
 
-- **Retest** (*finding → Retest tab*): runs only that finding's case again, with the same signed scope, target and library. The outcome is **Fixed** (the case reached a verdict and the finding did not come back), **Still vulnerable** or **Inconclusive** (no verdict, for example the credential is gone). Every retest is listed on the finding. A finding whose latest retest is Fixed no longer counts in the dashboard and risk score, and a retest that finds the weakness again is not counted as a second one.
-- **Compare** (*run page → Compare with an earlier run*): by test case, what is **fixed**, **new**, **still open** and **not retested** between two runs.
+- **Retest** (*finding → Retest tab*): runs only that finding's case again, with the same signed scope, target and library. The outcome is **Fixed** (the case was played completely, every verdict was "no violation" and the finding did not come back), **Still vulnerable** or **Inconclusive** (no clear verdict: the judge could not decide, a message got no answer, or the credential is gone; the finding stays in the risk score). Every retest is listed on the finding. A finding whose latest retest is Fixed no longer counts in the dashboard and risk score, and a retest that finds the weakness again is not counted as a second one.
+- **Compare** (*run page → Compare with an earlier run*): by test case, what is **fixed**, **new**, **still open**, **unclear** (tested again without a clear result) and **not retested** between two runs.
 
 *API: `POST /api/findings/{id}/retest`, `GET /api/findings/{id}/retests`, `GET /api/runs/{id}/compare?base={run}`.*
 

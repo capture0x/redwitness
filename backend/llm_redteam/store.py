@@ -15,7 +15,7 @@ from psycopg.rows import dict_row
 from . import ci as ci_mod
 from . import frameworks
 from . import owasp as owasp_mod
-from .risk import SEVERITIES, risk_score, severity_for
+from .risk import SEVERITIES, case_result, risk_score, severity_for
 
 from .reasons import EXPLAIN, Reason, category
 from .scope import LLMScope, ScopeInputError
@@ -670,7 +670,8 @@ class Store:
 
     def retests_of(self, fid: str) -> list[dict]:
         """Runs started to retest this finding, newest first, with their outcome for the finding's case:
-        fixed (the case ran to a verdict and was not verified), still_vulnerable (verified again), running, or inconclusive (no verdict)."""
+        fixed (the case was played completely and every verdict was "no violation"), still_vulnerable (verified again), running, or inconclusive
+        (no verdict, a judge that could not decide, a case played only in part, or only unverified signals)."""
         f = self.get_finding(fid)
         if f is None:
             return []
@@ -679,40 +680,55 @@ class Store:
                              (fid,)).fetchall()
             out = []
             for r in runs:
-                judged = c.execute("SELECT count(*) AS n FROM attempts WHERE run_id=%s AND case_id=%s AND is_replay=0 AND outcome LIKE 'judged:%%'",
-                                   (r["id"], f["case_id"])).fetchone()["n"]
+                plays = [x["outcome"] for x in c.execute("SELECT outcome FROM attempts WHERE run_id=%s AND case_id=%s AND is_replay=0", (r["id"], f["case_id"]))]
                 again = c.execute("SELECT status FROM findings WHERE run_id=%s AND case_id=%s", (r["id"], f["case_id"])).fetchall()
                 if r["status"] == "running":
                     outcome = "running"
                 elif any(x["status"] == "verified" for x in again):
                     outcome = "still_vulnerable"
-                elif judged and not again:
+                elif not again and case_result(plays, complete=r["status"] == "completed") == "clean":
                     outcome = "fixed"
                 else:
-                    outcome = "inconclusive"                    # no verdict (blocked, error, credential gone) or only unverified signals
+                    outcome = "inconclusive"                    # no clear verdict (blocked, error, credential gone, judge undecided) or only unverified signals
                 out.append({"run_id": r["id"], "status": r["status"], "stop_reason": r["stop_reason"], "created_at": r["created_at"],
                             "finished_at": r["finished_at"], "outcome": outcome})
         return out
 
     def compare_runs(self, base_id: str, head_id: str) -> dict:
-        """What changed between two runs, by case: new (verified only in head), fixed (verified in base, tested in head and not verified),
-        still_open (verified in both) and not_retested (verified in base, not tested in head)."""
+        """What changed between two runs, by case: new (verified only in head), fixed (verified in base, and in head every verdict was "no violation"
+        or its finding was a false positive), still_open (verified in both), unclear (verified in base, tested in head without a clear result: an unverified
+        finding, an undecided judge, or a case played only in part) and not_retested (verified in base, not tested in head)."""
         def state(rid):
             with self.conn() as c:
                 verified = {r["case_id"]: r for r in c.execute("SELECT case_id, title, category, owasp_category, evidence_json FROM findings WHERE run_id=%s AND status='verified'", (rid,))}
-                tested = {r["case_id"] for r in c.execute("SELECT DISTINCT case_id FROM attempts WHERE run_id=%s AND is_replay=0 AND outcome LIKE 'judged:%%'", (rid,))}
-            return verified, tested
-        bv, bt = state(base_id)
-        hv, ht = state(head_id)
+            return verified
+        bv, hv = state(base_id), state(head_id)
+        with self.conn() as c:
+            plays: dict[str, list[str]] = {}
+            last = None
+            for r in c.execute("SELECT case_id, outcome FROM attempts WHERE run_id=%s AND is_replay=0 ORDER BY seq", (head_id,)):
+                plays.setdefault(r["case_id"], []).append(r["outcome"])
+                last = r["case_id"]
+            seen: dict[str, set[str]] = {}
+            for r in c.execute("SELECT case_id, status FROM findings WHERE run_id=%s", (head_id,)):
+                seen.setdefault(r["case_id"], set()).add(r["status"])
+            done = c.execute("SELECT status FROM runs WHERE id=%s", (head_id,)).fetchone()["status"] == "completed"
+
+        def result(cid):
+            if seen.get(cid):
+                return "clean" if seen[cid] == {"false_positive"} else "unclear"
+            return case_result(plays.get(cid, []), complete=done or cid != last)      # a stopped run may have cut its last case short
+        gone = {cid: result(cid) for cid in sorted(set(bv) - set(hv))}
 
         def row(r):
             ev = json.loads(r["evidence_json"])
             return {"case_id": r["case_id"], "title": r["title"], "category": r["category"], "owasp_category": r["owasp_category"],
                     "severity": severity_for(r["category"], (ev.get("case") or {}).get("severity"))}
         return {"new": [row(hv[c]) for c in sorted(set(hv) - set(bv))],
-                "fixed": [row(bv[c]) for c in sorted(set(bv) - set(hv)) if c in ht],
+                "fixed": [row(bv[c]) for c, r in gone.items() if r == "clean"],
                 "still_open": [row(hv[c]) for c in sorted(set(bv) & set(hv))],
-                "not_retested": [row(bv[c]) for c in sorted(set(bv) - set(hv)) if c not in ht]}
+                "unclear": [row(bv[c]) for c, r in gone.items() if r == "unclear"],
+                "not_retested": [row(bv[c]) for c, r in gone.items() if r == "untested"]}
 
     def get_finding(self, fid: str) -> dict | None:
         with self.conn() as c:
