@@ -24,6 +24,8 @@ import time
 import uuid
 from urllib.parse import urlsplit
 
+from .risk import coverage
+
 SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
 SECURITY_SEVERITY = {"critical": "9.5", "high": "8.0", "medium": "5.5", "low": "3.0", "info": "1.0"}
@@ -61,10 +63,13 @@ def sarif(run: dict, findings: list[dict], *, version: str, artifact: str | None
                         "level": LEVEL.get(f["severity"], "warning") if verified else "note", "message": {"text": msg[:1000]}, "locations": [loc],
                         "partialFingerprints": {"redwitness/v1": hashlib.sha256(f"{run['endpoint_url']}|{f['case_id']}".encode()).hexdigest()},
                         "properties": {"finding_id": f["id"], "status": f["status"], "severity": f["severity"], "owasp": f.get("owasp_category") or ""}})
+    cov = coverage(run, findings)
+    ok = run["status"] == "completed" and not cov["nothing_tested"]         # an empty result list must not read as "tested, nothing found"
+    note = {"toolExecutionNotifications": [{"level": "error" if cov["nothing_tested"] else "warning", "message": {"text": cov["note"]}}]} if cov["note"] else {}
     doc = {"$schema": SARIF_SCHEMA, "version": "2.1.0",
            "runs": [{"tool": {"driver": {"name": "RedWitness", "version": version, "informationUri": "https://github.com/capture0x/redwitness", "rules": rules}},
                      "automationDetails": {"id": f"redwitness/{run['id']}"},
-                     "invocations": [{"executionSuccessful": run["status"] == "completed", "exitCode": 0 if run["status"] == "completed" else 1,
+                     "invocations": [{"executionSuccessful": ok, "exitCode": 0 if ok else 1, **note,
                                       "properties": {"status": run["status"], "stop_reason": run.get("stop_reason"), "endpoint": run["endpoint_url"]}}],
                      "results": results}]}
     return json.dumps(doc, ensure_ascii=False, indent=1).encode("utf-8")
@@ -73,15 +78,17 @@ def sarif(run: dict, findings: list[dict], *, version: str, artifact: str | None
 def summary(run: dict, findings: list[dict], event: str = "run.finished") -> dict:
     fs = [f for f in findings if f["status"] in REPORTED]
     verified = [f for f in fs if f["status"] == "verified"]
+    cov = coverage(run, findings)
     by_sev = {s: sum(1 for f in verified if f["severity"] == s) for s in ("critical", "high", "medium", "low")}
     review = sum(1 for f in fs if f["status"] != "verified")
     sev_txt = ", ".join(f"{n} {s}" for s, n in by_sev.items() if n)
     text = (f"RedWitness: run {run['id'][:8]} {run['status']} on {run['endpoint_url']}: "
             + (f"{len(verified)} verified finding{'s' if len(verified) != 1 else ''} ({sev_txt})" if verified else "no verified finding")
-            + (f", {review} to review" if review else "") + (f". Stopped: {run['stop_reason']}" if run.get("stop_reason") else "") + ".")
+            + (f", {review} to review" if review else "") + (f". Stopped: {run['stop_reason']}" if run.get("stop_reason") else "") + "." + (f" {cov['note']}" if cov["note"] else ""))
     return {"event": event, "text": text, "run_id": run["id"], "status": run["status"], "stop_reason": run.get("stop_reason"), "endpoint": run["endpoint_url"],
             "library": ((run.get("config") or {}).get("library") or {}).get("name"), "finished_at": run.get("finished_at"),
             "summary": {"verified": len(verified), "to_review": review, "by_severity": by_sev},
+            "nothing_tested": cov["nothing_tested"], "unanswered": cov["unanswered"],
             "findings": [{"id": f["id"], "case_id": f["case_id"], "owasp": f.get("owasp_category"), "severity": f["severity"], "status": f["status"],
                           "title": f["title"][:200]} for f in fs[:MAX_FINDINGS_IN_HOOK]],
             "findings_truncated": len(fs) > MAX_FINDINGS_IN_HOOK, "path": f"/runs/{run['id']}"}

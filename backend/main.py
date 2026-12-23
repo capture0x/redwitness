@@ -48,7 +48,7 @@ from llm_redteam.vectorprobe import VectorProbe
 from llm_redteam import owasp as owasp_mod
 from llm_redteam import reports, starter
 from llm_redteam.reasons import CATEGORY, CATEGORY_LABEL, EXPLAIN, Reason
-from llm_redteam.risk import SEVERITY_LABEL, risk_label, severity_for
+from llm_redteam.risk import SEVERITY_LABEL, coverage, risk_label, severity_for
 from llm_redteam.scope import A2A_PROVIDERS, ALL_PROVIDERS, ANALYSIS_CLASSES, ATTACK_CLASSES, CLASS_LABEL, MCP_PROVIDERS, VECTOR_PROVIDERS, Endpoint, Limits, LLMScope, ScopeInputError
 from llm_redteam import a2ascan, mcpscan
 from llm_redteam import bias as bias_mod
@@ -1529,6 +1529,8 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         if done:
             if run["status"] != "completed":
                 gate |= {"passed": False, "reason": f"run_incomplete:{run['status']}"}           # a halted/partial scan must never pass a pipeline
+            elif coverage(run)["nothing_tested"]:
+                gate |= {"passed": False, "reason": "nothing_tested"}                       # every message failed: no findings is not a pass
             elif job["fail_on"]:
                 need = ci_mod.SEV_RANK[job["fail_on"]]
                 blocking = [f["id"] for f in findings if f["status"] == "verified" and ci_mod.SEV_RANK.get(f["severity"], 0) >= need]
@@ -2484,7 +2486,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
     @app.get("/api/stats")
     def stats():
         st_ = store.stats()
-        return st_ | {"classes": {c: CLASS_LABEL[c] for c in ATTACK_CLASSES}, "risk_label": risk_label(st_["risk_score"])}
+        return st_ | {"classes": {c: CLASS_LABEL[c] for c in ATTACK_CLASSES}, "risk_label": risk_label(st_["risk_score"]) if st_["risk_score"] or st_["anything_tested"] else "Not tested"}
 
     @app.get("/api/audit")
     def audit(category: str | None = None, code: str | None = None, run_id: str | None = None):

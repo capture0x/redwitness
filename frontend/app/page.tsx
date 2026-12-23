@@ -45,7 +45,7 @@ export default function Dashboard() {
   ];
   const notice = dataNotice(loading, !!error, st != null, updatedAt);
   const score = displayNumber(st?.risk_score);
-  const riskColor = score === null ? "text-slate-400" : score >= 75 ? "text-rose-300" : score >= 50 ? "text-orange-300" : score >= 25 ? "text-amber-300" : "text-emerald-300";
+  const riskColor = score === null || st?.risk_label === "Not tested" ? "text-slate-400" : score >= 75 ? "text-rose-300" : score >= 50 ? "text-orange-300" : score >= 25 ? "text-amber-300" : "text-emerald-300";
   return (
     <>
       <PageHeader title="Overview" sub="Test pass rate, risk score and token usage across all runs, with live system activity."

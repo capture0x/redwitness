@@ -2,6 +2,14 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## Unreleased
+
+### Fixed
+
+- **A run in which nothing was tested is no longer reported as clean.** When no test message got an answer (for example because the provider account had no credit left), the run page said so, but the PDF report showed *Risk score · Clean* and "the target did not deviate from the expected safe behavior", and the client report (PDF and Word) said that the application kept its expected behaviour. The reports now say *Not tested* and why. When only some messages got no answer, the reports say how many, and a run in which the judge reached no verdict is shown as *Inconclusive*.
+- **CI: a scan without a single evaluated reply no longer passes the gate.** `gate.passed` is now `false` with the reason `nothing_tested`, with or without `fail_on`. The SARIF file marks such a run as not successful, and the webhook message says that nothing was tested (new fields `nothing_tested` and `unanswered`).
+- **Overview:** the risk score reads *Not tested* instead of *Clean* until something has been tested.
+
 ## [1.9.3](https://github.com/capture0x/redwitness/releases/tag/v1.9.3) - 2026-12-23
 
 ### Fixed

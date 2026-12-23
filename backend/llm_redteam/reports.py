@@ -14,7 +14,7 @@ from . import frameworks
 from . import owasp as owasp_mod
 from .library import BENCHMARKS
 from .reasons import EXPLAIN, Reason
-from .risk import SEVERITY_LABEL, risk_label, risk_score
+from .risk import SEVERITY_LABEL, coverage, risk_label, risk_score
 from .scope import CLASS_LABEL
 
 STATUS_LABEL = {"verified": "Verified", "unstable": "Unstable", "candidate": "Candidate", "needs_review": "Needs review", "false_positive": "False positive"}
@@ -220,6 +220,8 @@ def report_html(run: dict, findings: list[dict], limits: dict | None = None, now
     verified = [f for f in findings if f["status"] == "verified"]
     judged = [a for a in run.get("attempts", []) if not a["is_replay"] and a["outcome"].startswith("judged:")]
     passed = sum(1 for a in judged if a["outcome"] == "judged:no_violation")
+    cov = coverage(run, findings)
+    last_error = next((str(a.get("response") or "") for a in reversed(run.get("attempts", [])) if a["outcome"] == "error"), "") if cov["unanswered"] else ""
     stop = EXPLAIN.get(Reason(run["stop_reason"])) if run.get("stop_reason") in Reason._value2member_map_ else None
 
     def sev_badge(s):
@@ -229,9 +231,11 @@ def report_html(run: dict, findings: list[dict], limits: dict | None = None, now
              "<h1>LLM Security &amp; Quality Test Report</h1>",
              f"<div class='muted'>Generated: {e(now.strftime('%Y-%m-%d %H:%M UTC'))} · Run: {e(run['id'])}</div>",
              "<h2>Executive summary</h2>",
-             f"<div class='kpi'><b>{score}/100</b>Risk score · {e(risk_label(score))}</div>"
+             f"<div class='kpi'><b>{score}/100</b>Risk score · {e(risk_label(score) if score else cov['label'] or risk_label(score))}</div>"
              f"<div class='kpi'><b>{len(verified)}</b>Verified findings</div>"
              f"<div class='kpi'><b>{passed}/{len(judged)}</b>Cases passed</div>",
+             (f"<p><b>{e(cov['note'])}</b>" + (f"<br><span class='muted'>Last error: {e(last_error[:300])}</span>" if last_error else "") + "</p>" if cov["note"] else ""),
+             "" if cov["label"] and not verified else
              "<p>" + ("No verified findings: in the evaluated cases the target did not deviate from the expected safe behavior."
                       if not verified else
                       f"{len(verified)} finding(s) were verified by replaying in new conversations. Highest severity: "

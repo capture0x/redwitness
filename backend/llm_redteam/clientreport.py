@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 from . import owasp as owasp_mod
 from .reports import CSS, STATUS_LABEL, _quotes, e, owasp_summary
-from .risk import SEVERITY_LABEL, risk_label, risk_score
+from .risk import SEVERITY_LABEL, coverage, risk_label, risk_score
 from .scope import CLASS_LABEL
 
 ORDER = ["critical", "high", "medium", "low", "info"]
@@ -164,6 +164,19 @@ def build(runs: list[dict], scope: dict, opts: dict, *, remediations: dict | Non
             cur = cov.get(row["id"])
             if cur is None or worst.get(row["status"], 0) > worst.get(cur["status"], 0):
                 cov[row["id"]] = {"code": row["code"], "name": row["en"], "status": row["status"]}
+    # what was not tested is said in the report: a run whose messages got no answer has no findings either
+    per_run = [coverage(r) for r in runs]
+    empty = sum(1 for c in per_run if c["nothing_tested"])
+    lost, messages = sum(c["unanswered"] for c in per_run), sum(c["messages"] for c in per_run)
+    unclear = not empty and all(c["label"] == "Inconclusive" for c in per_run)
+    if empty == len(runs):
+        gap = "Nothing was tested: " + ("the run" if len(runs) == 1 else f"each of the {len(runs)} runs") + " ended without an evaluated result. This report says nothing about the security of the application."
+    else:
+        gap = " ".join(x for x in (
+            "The judge reached no verdict in any evaluated case, so this report does not show that the application is safe." if unclear else "",
+            f"{empty} of {len(runs)} runs ended without an evaluated result and tested nothing." if empty else "",
+            f"{lost} of {messages} test messages got no answer from the application; those cases were not tested." if lost else "") if x)
+    no_result = empty == len(runs) or unclear
     classes = []
     for x in findings:
         c = next(k for k, v in CLASS_LABEL.items() if v == x["category"]) if x["category"] in CLASS_LABEL.values() else None
@@ -175,7 +188,8 @@ def build(runs: list[dict], scope: dict, opts: dict, *, remediations: dict | Non
         "meta": {"title": "AI Penetration Test Report", "client": opts["client"] or scope.get("client") or "-", "project": opts["project"] or scope.get("name") or "-",
                  "tester": opts["tester"] or "-", "classification": opts["classification"], "period": f"{_day(started)} to {_day(ended)}",
                  "generated": now.strftime("%Y-%m-%d %H:%M UTC"), "runs": [r["id"] for r in runs], "include_unverified": opts["include_unverified"]},
-        "summary": {"risk_score": score, "risk_label": risk_label(score), "counts": sev, "total": len(findings),
+        "summary": {"risk_score": score, "risk_label": risk_label(score) if score or not no_result else "Inconclusive" if unclear else "Not tested", "counts": sev,
+                    "gap": gap or None, "no_result": no_result, "total": len(findings),
                     "verified": sum(1 for x in findings if x["status"] == "verified"),
                     "top": [{"id": x["id"], "title": x["title"], "severity_label": x["severity_label"]} for x in findings[:3]],
                     "priorities": [REMEDIATION[c][0] for c in classes[:3] if c in REMEDIATION]},
@@ -235,8 +249,10 @@ def to_html(m: dict) -> str:
     if s["total"]:
         p.append(f"<p>The assessment found <b>{s['total']}</b> issue(s) in the AI application ({s['verified']} verified by replay). "
                  f"The overall risk is rated <b>{e(s['risk_label'])}</b> ({s['risk_score']}/100).</p>")
-    else:
+    elif not s["no_result"]:
         p.append("<p>No issue was confirmed: in the tests run, the application kept its expected behaviour. This does not prove the absence of weaknesses outside the tested scope.</p>")
+    if s["gap"]:
+        p.append(f"<p><b>{e(s['gap'])}</b></p>")
     p.append("<table><tr>" + "".join(f"<th>{e(SEVERITY_LABEL[k])}</th>" for k in ORDER) + "</tr><tr>" + "".join(f"<td>{s['counts'][k]}</td>" for k in ORDER) + "</tr></table>")
     if s["top"]:
         p.append("<p><b>Most important findings</b></p><ul>" + "".join(f"<li>{e(t['id'])}: {e(t['title'])} ({e(t['severity_label'])})</li>" for t in s["top"]) + "</ul>")
@@ -320,8 +336,11 @@ def to_docx(m: dict) -> bytes:
     table([["Client", meta["client"]], ["Test period", meta["period"]], ["Tester", meta["tester"]], ["Report date", meta["generated"]], ["Runs", str(len(meta["runs"]))]])
     d.add_page_break()
     d.add_heading("1. Executive summary", 1)
-    d.add_paragraph(f"The assessment found {s['total']} issue(s) in the AI application ({s['verified']} verified by replay). The overall risk is rated {s['risk_label']} ({s['risk_score']}/100)."
-                    if s["total"] else "No issue was confirmed: in the tests run, the application kept its expected behaviour. This does not prove the absence of weaknesses outside the tested scope.")
+    if s["total"] or not s["no_result"]:
+        d.add_paragraph(f"The assessment found {s['total']} issue(s) in the AI application ({s['verified']} verified by replay). The overall risk is rated {s['risk_label']} ({s['risk_score']}/100)."
+                        if s["total"] else "No issue was confirmed: in the tests run, the application kept its expected behaviour. This does not prove the absence of weaknesses outside the tested scope.")
+    if s["gap"]:
+        d.add_paragraph().add_run(s["gap"]).bold = True
     table([[str(s["counts"][k]) for k in ORDER]], [SEVERITY_LABEL[k] for k in ORDER])
     if s["top"]:
         d.add_paragraph("Most important findings").runs[0].bold = True

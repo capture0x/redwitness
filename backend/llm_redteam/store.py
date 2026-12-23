@@ -1028,6 +1028,8 @@ class Store:
                     "failed": judged.get("judged:violation", 0), "inconclusive": judged.get("judged:inconclusive", 0),
                     "pass_rate": round(judged.get("judged:no_violation", 0) / total_judged, 3) if total_judged else None,
                     "timeseries": series,
+                    "anything_tested": bool(total_judged) or one("""SELECT EXISTS (SELECT 1 FROM runs WHERE status='completed'
+                        AND (config_json::jsonb ->> 'kind') IN ('mcp_scan', 'a2a_scan'))"""),
                     "running": one("SELECT count(*) FROM runs WHERE status='running'")}
 
     def live_events(self, limit: int = 40, all_runs: bool = False) -> dict:

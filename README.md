@@ -335,7 +335,7 @@ curl -sf -H "Authorization: Bearer $REDWITNESS_TOKEN" -o redwitness.sarif \
 
 The SARIF file, like the JSON result, holds ids, titles, severities and OWASP categories only, never prompts, replies or judge rationales. Upload it with `github/codeql-action/upload-sarif`. Any run can also be downloaded as SARIF from its page. **Settings → Webhook** posts a signed summary to Slack, Teams, Mattermost or your own endpoint whenever a run finishes.
 
-Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, default all ten). The result is JSON with a `summary`, a findings list (no prompts, target responses or evidence text) and a `gate` object: `passed` is `false` when a **verified** finding is at least `fail_on` severe, and also when the scan did not complete, so an incomplete scan never passes a pipeline. Limits: 6 starts per minute and 2 concurrent scans per token. Every call is audited as `ci:<token name>`; scans run only under the signed scope and never use adaptive mode.
+Omit `library_id` to run the built-in OWASP starter kit (`owasp`: list of ids, default all ten). The result is JSON with a `summary`, a findings list (no prompts, target responses or evidence text) and a `gate` object: `passed` is `false` when a **verified** finding is at least `fail_on` severe, and also when the scan did not complete, so an incomplete scan never passes a pipeline. A scan that completed but in which no reply was evaluated (for example because the target refused every message) does not pass either: `reason` is `nothing_tested`. Limits: 6 starts per minute and 2 concurrent scans per token. Every call is audited as `ci:<token name>`; scans run only under the signed scope and never use adaptive mode.
 
 ## Features
 
