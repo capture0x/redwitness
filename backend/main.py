@@ -43,7 +43,7 @@ from llm_redteam import sandbox_verifier as sandbox_mod
 from llm_redteam import multimodal as multimodal_mod
 from llm_redteam import frameworks
 from llm_redteam.library import CASE_TYPES, EXAMPLE_LIBRARY, LibraryError, SelectionError, check_against_scope, parse_library, select_cases
-from llm_redteam import docextract, integrations, modelscan, netcheck, privacy, targetcfg
+from llm_redteam import docextract, integrations, modelscan, netcheck, privacy, safejson, targetcfg
 from llm_redteam.vectorprobe import VectorProbe
 from llm_redteam import owasp as owasp_mod
 from llm_redteam import reports, starter
@@ -458,6 +458,16 @@ def _configure_logging() -> None:
     diagnostics_mod.install()          # the last warnings and errors, kept in memory for the diagnostics download (masked when read)
 
 
+class StorableJSONResponse(JSONResponse):
+    """A run saved by an earlier version can hold half a surrogate pair from a target: shown as U+FFFD, so its page still opens."""
+
+    def render(self, content) -> bytes:
+        try:
+            return super().render(content)
+        except UnicodeEncodeError:
+            return super().render(safejson.storable(content))
+
+
 def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_factory=None,
                adapter_factory=None, auth: Auth | None = None, attacker_factory=None, remediator_factory=None, vector_factory=None, verifier_factory=None, sandbox_factory=None,
                mcp_factory=None, webhook_client_factory=None, demo_probe=None, a2a_factory=None) -> FastAPI:
@@ -549,7 +559,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             return bool(key.value) or key.oauth is not None or bool(key.extra)
         return bool(key)
 
-    app = FastAPI(title="RedWitness", version="1.9.3")
+    app = FastAPI(title="RedWitness", version="1.9.3", default_response_class=StorableJSONResponse)
     hosts = ["localhost", "127.0.0.1", "testserver"] + [h for h in os.environ.get("REDWITNESS_ALLOWED_HOSTS", "").split(",") if h]
     app.state.store, app.state.keyring, app.state.live, app.state.auth = store, ring, live, auth
 
@@ -607,6 +617,8 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                 body = await request.body()
                 if b"\x00" in body or NUL_ESCAPE.search(body):
                     return JSONResponse({"detail": {"message": "The request contains a NUL character, which is not allowed.", "reason": "BAD_INPUT"}}, status_code=400)
+                if safejson.has_lone_surrogate(body):             # cannot be written as UTF-8, so it can be neither stored nor returned
+                    return JSONResponse({"detail": {"message": "The request contains a broken character (half of an emoji or another symbol). Remove it and try again.", "reason": "BAD_INPUT"}}, status_code=400)
         return await call_next(request)
 
     @app.exception_handler(psycopg.DataError)
@@ -614,6 +626,12 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         """A value the database cannot store (wrong encoding, out of range) is bad input, not a server failure. Logged for the operator."""
         log.warning("refused a value the database cannot store on %s %s: %s", request.method, request.url.path, type(exc).__name__)
         return JSONResponse({"detail": {"message": "A value in the request cannot be stored.", "reason": "BAD_INPUT"}}, status_code=400)
+
+    @app.exception_handler(psycopg.errors.UniqueViolation)
+    async def db_name_taken(request: Request, exc: psycopg.errors.UniqueViolation):
+        """The name (or another value that must be unique) is taken: something the user can change, not a server failure."""
+        what = "A target with this name" if exc.diag.constraint_name == "targets_name_key" else "An entry with this value"
+        return JSONResponse({"detail": {"message": f"{what} already exists.", "reason": None}}, status_code=409)
 
     # Host validation is OUTERMOST (the last-added middleware runs outermost): a request with a foreign Host never even reaches the identity check.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
@@ -750,6 +768,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
 
     @app.put("/api/settings")
     def put_settings(body: dict, request: Request):
+        checked = {}                                             # everything is checked before anything is saved
         for k, v in body.items():
             if k not in SETTINGS_DEFAULTS:
                 bad(422, f"unknown setting: {k}")
@@ -773,7 +792,8 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
                     bad(422, str(e))
             if k.endswith("_env") and v and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,99}", v):
                 bad(422, f"{k}: an environment variable name (letters, digits and _)")
-            store.set_setting(k, v, actor=request.state.user)
+            checked[k] = v
+        store.set_settings(checked, actor=request.state.user)
         return settings()
 
     @app.get("/api/meta")
@@ -1280,6 +1300,14 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             except targetcfg.TargetInputError as e:
                 bad(422, str(e))
         extra, oauth = _auth_parts(body, tf.get("auth_header"))          # checked BEFORE anything is signed or saved
+        saved = store.list_targets()
+        if not body.target_id and not any(t["request_url"] == tf["request_url"] for t in saved):        # a new target needs a free name
+            names = {t["name"] for t in saved}
+            if tf["name"] in names and body.name:
+                bad(409, "A target with this name already exists.")
+            base, n = tf["name"], 2
+            while tf["name"] in names:
+                tf["name"], n = f"{base[:90]} ({n})", n + 1
         if tf["auth_type"] == "oauth" and oauth is None and not (body.target_id and body.target_id in target_oauth):
             bad(422, "OAuth needs the client id and the client secret or refresh token.")
         try:
@@ -2002,13 +2030,8 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         except targetcfg.TargetInputError as e:
             bad(422, str(e))
         local = targetcfg.is_local_host(t["request_url"]) if body.local is None else body.local
-        try:
-            row = store.add_target(t, local, request.state.user, bool(body.api_key))
-        except Exception as e:  # noqa: BLE001
-            if "targets_name_key" in str(e) or "unique" in str(e).lower():
-                bad(409, "A target with this name already exists.")
-            raise
-        extra, oauth = _auth_parts(body, t.get("auth_header"))
+        extra, oauth = _auth_parts(body, t.get("auth_header"))          # checked before anything is saved
+        row = store.add_target(t, local, request.state.user, bool(body.api_key))
         _remember(row["id"], secret, extra, oauth, t["auth_type"])
         return _target_view(row)
 
@@ -2021,12 +2044,12 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
         except targetcfg.TargetInputError as e:
             bad(422, str(e))
         local = targetcfg.is_local_host(t["request_url"]) if body.local is None else body.local
+        extra, oauth = _auth_parts(body, t.get("auth_header"))          # checked before anything is saved
         row = store.update_target(tid, t, local, request.state.user, body.api_key is not None)
         if row is None:
             bad(404, "Target not found.")
         if body.api_key == "":                                        # a non-empty key replaces the stored one, an empty string clears it, None keeps it
             target_keys.pop(tid, None)
-        extra, oauth = _auth_parts(body, t.get("auth_header"))
         _remember(tid, secret, extra, oauth, t["auth_type"])
         return _target_view(row)
 

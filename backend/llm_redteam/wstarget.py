@@ -14,7 +14,7 @@ import socket
 import ssl
 from urllib.parse import urlsplit
 
-from . import customhttp
+from . import customhttp, safejson
 from .netcheck import PinError, default_resolver, pin_address
 
 MAX_FRAME = 1_000_000
@@ -109,7 +109,7 @@ class WsConversations:
             if total > MAX_FRAME:
                 raise WsError("too_large", "the reply exceeded the size limit")
             try:
-                msg = json.loads(raw)
+                msg = safejson.loads(raw, clean=False)
             except (ValueError, TypeError):
                 continue                                                # pings, plain-text keep-alives: not part of the reply
             try:

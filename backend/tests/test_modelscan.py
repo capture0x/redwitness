@@ -376,3 +376,70 @@ def test_api_a_damaged_archive_is_a_result_not_a_server_error(api):
 def test_api_rejects_bad_input(api):
     assert api.admin.post("/api/model-scans", json={"filename": "a.pkl", "content_base64": "!!!notb64"}, headers=H).status_code == 422
     assert api.admin.post("/api/model-scans", json={"filename": "a.pkl", "content_base64": b64(b"x"), "expected_sha256": "zz"}, headers=H).status_code == 422
+
+
+# ---------------------------------------------------------------- archives whose pickle or code is not where the name says
+class _Runs:
+    def __reduce__(self):
+        import os
+        return os.system, ("true",)                              # only scanned here, never loaded
+
+
+EVIL = pickle.dumps(_Runs())
+
+
+@pytest.mark.parametrize("entry", ["pytorch_model.bin", "model.pt", "MODEL.PTH", "x.joblib", "last.ckpt", "weights", "archive/other"])
+def test_a_pickle_in_an_archive_is_found_whatever_its_name(entry):
+    r = m.scan_bytes("model.zip", _zip([(entry, EVIL)]))
+    assert r.verdict == "unsafe" and _codes(r) == {"PICKLE_DANGEROUS_GLOBAL", "PICKLE_CALLS_DANGEROUS"} and r.findings[0].location == entry
+
+
+def test_an_archive_inside_an_archive_is_opened_up_to_a_limit():
+    inner = _zip([("a/data.pkl", EVIL)])
+    r = m.scan_bytes("model.zip", _zip([("model.pt", inner)]))
+    assert r.verdict == "unsafe" and r.findings[0].location == "model.pt > a/data.pkl"
+    for _ in range(4):
+        inner = _zip([("next.zip", inner)])
+    r = m.scan_bytes("model.zip", inner)
+    assert r.verdict == "suspicious" and "ARCHIVE_NESTED_TOO_DEEP" in _codes(r)
+
+
+def test_tensor_bytes_that_start_like_a_pickle_do_not_make_a_checkpoint_suspicious():
+    good = pickle.dumps({"a": [1, 2]}, 2)
+    for tail in (b"\xff" * 64, b"\x00" * 64, bytes(range(256))):
+        r = m.scan_bytes("model.pt", _zip([("a/data.pkl", good), ("a/data/0", b"\x80\x02" + tail)]))
+        assert r.verdict == "clean", (tail[:4], _codes(r))
+
+
+def test_an_archive_with_a_file_the_scan_cannot_read_is_not_called_clean():
+    for name in ("model.h5", "model.onnx", "weights.pkl.gz"):
+        assert m.scan_bytes("model.zip", _zip([(name, b"data")])).verdict == "suspicious", name
+    assert m.scan_bytes("model.zip", _zip([("README.md", b"hello"), ("empty", b"")])).verdict == "clean"
+
+
+def test_what_an_archive_unpacks_to_is_limited(monkeypatch):
+    monkeypatch.setattr(m, "MAX_ARCHIVE_READ", 1000)
+    r = m.scan_bytes("model.zip", _zip([(f"{i}.pkl", pickle.dumps(b"x" * 600)) for i in range(4)]))
+    assert r.verdict == "suspicious" and "ARCHIVE_TOO_LARGE" in _codes(r)
+
+
+def _keras(*layers):
+    cfg = {"module": "keras", "class_name": "Sequential", "config": {"layers": list(layers)}, "registered_name": None,
+           "compile_config": {"loss": {"module": "builtins", "class_name": "function", "config": "mse", "registered_name": "function"}}}
+    return _zip([("metadata.json", b"{}"), ("config.json", json.dumps(cfg).encode()), ("model.weights.h5", b"\x89HDF")])
+
+
+DENSE = {"module": "keras.layers", "class_name": "Dense", "config": {"units": 4}, "registered_name": None}
+
+
+def test_keras_archives_are_checked_for_code():
+    assert m.scan_bytes("m.keras", _keras(DENSE)).verdict == "clean"
+    lam = {"module": "keras.layers", "class_name": "Lambda", "config": {"function": {"class_name": "__lambda__", "config": {"code": "4wEAAAAA"}}}}
+    r = m.scan_bytes("m.keras", _keras(DENSE, lam))
+    assert r.verdict == "unsafe" and "KERAS_LAMBDA_CODE" in _codes(r)
+    r = m.scan_bytes("m.keras", _keras({"module": "subprocess", "class_name": "run", "config": {"args": ["id"]}}))
+    assert r.verdict == "unsafe" and "KERAS_DANGEROUS_MODULE" in _codes(r) and r.imports == ["subprocess.run"]
+    r = m.scan_bytes("m.keras", _keras({"module": "acme.layers", "class_name": "Special", "config": {}}))
+    assert r.verdict == "suspicious" and "KERAS_CUSTOM_OBJECT" in _codes(r)
+    for broken in (b"{", b"[" * 100_000):
+        assert m.scan_bytes("m.keras", _zip([("config.json", broken)])).verdict == "suspicious"

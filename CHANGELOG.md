@@ -2,10 +2,18 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
-## [1.9.3](https://github.com/capture0x/redwitness/releases/tag/v1.9.3) - 2026-12-22
+## [1.9.3](https://github.com/capture0x/redwitness/releases/tag/v1.9.3) - 2026-12-23
 
 ### Fixed
 
+- **Model files: code in an archive is found whatever the entry is called.** A pickle that runs a command was reported as *clean* when it sat in a zip archive under a name such as `pytorch_model.bin`, `model.pt` or `x.joblib`, or in an archive inside the archive. Every entry is now recognized by its content as well as its name. Keras archives (`.keras`) are checked for Lambda layers (Python code stored in the file) and for modules outside Keras. An archive with a file the scan cannot read inside (for example `.h5` or `.onnx`) is reported as *suspicious*, not as clean. **Scan archives again that an earlier version called clean.**
+- **A broken answer from the target no longer ends the run.** JSON nested thousands of levels deep, a `usage` block with text or impossible numbers, or tool calls of the wrong type stopped the whole run as *failed*. Such an answer now counts as one unreadable reply, and an impossible token count is replaced by an estimate (a negative one can no longer give budget back).
+- **A broken character (half of an emoji) no longer breaks a run page or an audit.** In a tool call it made the run's page fail for good; in an MCP tool or an agent card it ended the audit. It is now shown as �, pages of runs saved earlier open again, and an emoji split over two streamed pieces is put back together.
+- **MCP audit:** a tool whose schema, description or annotations have the wrong type no longer ends the audit; its text is still checked. A tool list that is not a list, or is nested too deeply to read, is reported as unread, never as empty.
+- **Damaged Word and e-mail files** (wrong checksum, encrypted, unknown compression or encoding) are refused with an explanation instead of a server error.
+- **Settings are saved together or not at all.** When one value was refused, the ones before it had already been saved.
+- **Targets:** renaming a target to a name that is taken says so instead of failing with a server error, and a target refused because of an invalid extra header is no longer saved. A quick scan with a taken name is refused before a scope is signed.
+- **API:** a request with half of an emoji is refused with a reason (400) instead of a server error.
 - **Sign-in on a phone held sideways:** the name now sits beside the fields, so the **Sign in** button is on the screen without scrolling (checked at 844×390, 740×360, 667×375 and 568×320 pixels, also with an error message shown). Upright phones, tablets and desktops look exactly as before.
 - **Reduced motion on the sign-in page:** with the system's reduced-motion setting on, the sign-in card appears at once; in 1.9.2 it still faded in. The entrance is now plain CSS, so it also plays before the page script has loaded.
 - **Required sign-in fields:** the username and password fields are marked as required, so screen readers announce them as required. Nothing changes on screen: the **Sign in** button stays disabled until both are filled in.

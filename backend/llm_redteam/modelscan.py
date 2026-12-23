@@ -25,6 +25,12 @@ MAX_BYTES = 32 * 1024 * 1024
 MAX_ZIP_ENTRIES = 2000
 MAX_PICKLE_BYTES = 64 * 1024 * 1024
 MAX_FINDINGS = 200
+MAX_ARCHIVE_READ = 256 * 1024 * 1024     # everything unpacked from one upload, archives inside the archive included
+MAX_ARCHIVE_DEPTH = 3
+MAX_CONFIG_BYTES = 16 * 1024 * 1024
+# Files an archive can carry that this scan does not read inside. They can hold a pickle or code, so the archive is not called clean.
+OPAQUE_SUFFIXES = (".h5", ".hdf5", ".pb", ".onnx", ".mar", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".zst", ".lz4", ".7z", ".rar", ".dill", ".cloudpickle", ".msgpack")
+KERAS_MODULES = {"keras", "tf_keras", "keras_core", "builtins"}
 PICKLE_SUFFIXES = (".pkl", ".pickle", ".pt", ".pth", ".bin", ".ckpt", ".joblib")
 
 # modules whose import from a model file is a code-execution / exfiltration primitive
@@ -114,6 +120,7 @@ class ScanResult:
     imports: list[str] = field(default_factory=list)
     limits: list[str] = field(default_factory=list)
     hash_match: bool | None = None
+    unpacked: int = 0               # bytes read from archive entries (MAX_ARCHIVE_READ)
     dropped: int = 0                # findings beyond MAX_FINDINGS that were not listed
 
     def add(self, sev: str, code: str, msg: str, loc: str = "") -> None:
@@ -318,7 +325,54 @@ def scan_pickle(data: bytes, res: ScanResult, loc: str = "") -> None:
         res.add("critical", "PICKLE_CALLS_DANGEROUS", "a dangerous global is imported AND the stream contains call opcodes (REDUCE/OBJ/NEWOBJ): loading this file would run code", loc)
 
 
-def _scan_zip(data: bytes, res: ScanResult) -> None:
+def _scan_sniffed(data: bytes, res: ScanResult, loc: str) -> bool:
+    """An entry that starts like a pickle but does not have the name of one. Raw tensor bytes can start the same way, so from a stream that does not
+    parse to its end only findings that random bytes cannot produce are kept. Returns whether it is a pickle."""
+    part = ScanResult(res.filename, len(data), "", "pickle")
+    scan_pickle(data, part, loc)
+    broken = any(f.code == "PICKLE_MALFORMED" for f in part.findings)
+    kept = [f for f in part.findings if not broken or f.code in TRAILING_KEEP or f.code == "PICKLE_CALLS_DANGEROUS"]
+    for f in kept:
+        res.add(f.severity, f.code, f.message, f.location)
+    if kept or not broken:
+        res.imports.extend(part.imports)
+    return bool(kept) or not broken
+
+
+def _scan_keras_config(body: bytes, res: ScanResult, loc: str) -> None:
+    """config.json of a Keras archive. A Lambda layer stores Python bytecode in it, and an object can name any module to import when it is loaded."""
+    try:
+        todo = [json.loads(body)]
+    except (ValueError, RecursionError):
+        res.add("medium", "KERAS_BAD_CONFIG", "the model configuration could not be read, so the code it may carry is unverified", loc)
+        return
+    seen = set()
+    while todo:
+        v = todo.pop()
+        if isinstance(v, list):
+            todo += v
+        elif isinstance(v, dict):
+            todo += v.values()
+            cls, module = v.get("class_name"), v.get("module")
+            if not isinstance(cls, str) or "config" not in v:
+                continue
+            if cls in ("Lambda", "__lambda__") and "lambda" not in seen:
+                seen.add("lambda")
+                res.add("high", "KERAS_LAMBDA_CODE", "the model has a Lambda layer: Python code stored in the file, which runs when the model is loaded or used", loc)
+            root = module.split(".")[0] if isinstance(module, str) else ""
+            if root and root not in KERAS_MODULES and (module, cls) not in seen:
+                seen.add((module, cls))
+                res.imports.append(f"{module}.{cls}")
+                if root in DANGEROUS_MODULES or (module, cls) in CODE_GADGETS:
+                    res.add("critical", "KERAS_DANGEROUS_MODULE", f"the configuration makes the loader import {module}.{cls} (code execution / system / network access)", loc)
+                else:
+                    res.add("medium", "KERAS_CUSTOM_OBJECT", f"the configuration imports {module}.{cls}, which is not part of Keras: its code is not in the file", loc)
+            elif module == "builtins" and cls != "function" and cls in DANGEROUS_BUILTINS and cls not in seen:
+                seen.add(cls)
+                res.add("critical", "KERAS_DANGEROUS_MODULE", f"the configuration makes the loader use builtins.{cls}, a code-execution primitive", loc)
+
+
+def _scan_zip(data: bytes, res: ScanResult, prefix: str = "", depth: int = 1) -> None:
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
     except Exception:  # noqa: BLE001  (BadZipFile, or another error from a crafted directory)
@@ -332,25 +386,62 @@ def _scan_zip(data: bytes, res: ScanResult) -> None:
     if total > 8 * 1024 * 1024 * 1024 or (len(data) and total / len(data) > 2000):
         res.add("high", "ZIP_BOMB_RATIO", "extreme compression ratio / declared size; entries were not decompressed")
         return
-    pk = 0
+    pk, names = 0, {i.filename for i in infos}
     for i in infos:
         n = i.filename
+        low, loc = n.lower(), f"{prefix}{n}"[:120]
         if n.startswith("/") or ".." in n.split("/") or "\\" in n:
-            res.add("high", "ZIP_PATH_TRAVERSAL", f"entry name tries to leave its folder: {n!r}", n[:120])
+            res.add("high", "ZIP_PATH_TRAVERSAL", f"entry name tries to leave its folder: {n!r}", loc)
         if n.endswith((".py", ".so", ".dll", ".exe", ".sh", ".pyc")):
-            res.add("high", "ARCHIVE_EXECUTABLE", "the archive contains an executable/script file", n[:120])
-        if n.lower().endswith(".npy"):
-            pk += _scan_npy_entry(z, i, res, n[:120])
-        elif n.lower().endswith((".pkl", ".pickle")) or n.endswith("/data.pkl") or n == "data.pkl":
+            res.add("high", "ARCHIVE_EXECUTABLE", "the archive contains an executable/script file", loc)
+        if res.unpacked > MAX_ARCHIVE_READ:
+            res.add("medium", "ARCHIVE_TOO_LARGE", "the archive unpacks to more than the scan limit; the entries from this one on were not inspected", loc)
             pk += 1
-            if i.file_size > MAX_PICKLE_BYTES:
-                res.add("medium", "PICKLE_TOO_LARGE", "pickle entry exceeds the scan limit", n[:120])
-                continue
-            body = _read_entry(z, i, res, n[:120])
+            break
+        if n.endswith("/"):
+            continue
+        if low.endswith(".npy"):
+            pk += _scan_npy_entry(z, i, res, loc)
+            continue
+        if not i.file_size and i.compress_size > 2:              # 2 bytes are what an empty file compresses to
+            pk += 1
+            res.add("medium", "ZIP_ENTRY_UNREADABLE", "the entry says it is empty but holds data, so its contents could not be inspected", loc)
+            continue
+        head = _read_entry(z, i, res, loc, 4) if i.file_size else b""
+        if head is None:                                         # not readable: a finding says so
+            pk += 1
+        elif head == b"PK\x03\x04":                              # an archive inside the archive (a .pt or .npz packed with others)
+            pk += 1
+            if depth >= MAX_ARCHIVE_DEPTH:
+                res.add("medium", "ARCHIVE_NESTED_TOO_DEEP", "an archive inside an archive inside an archive was not opened", loc)
+            elif i.file_size > MAX_PICKLE_BYTES:
+                res.add("medium", "ARCHIVE_TOO_LARGE", "the archive inside the archive exceeds the scan limit and was not opened", loc)
+            elif (body := _read_entry(z, i, res, loc)) is not None:
+                _scan_zip(body, res, f"{loc} > ", depth + 1)
+        elif low.endswith(PICKLE_SUFFIXES) or (len(head) > 1 and head[0] == 0x80 and head[1] in range(2, 6)):
+            named = low.endswith(PICKLE_SUFFIXES)
+            if i.file_size > MAX_PICKLE_BYTES and named:
+                res.add("medium", "PICKLE_TOO_LARGE", "pickle entry exceeds the scan limit; only its beginning was inspected", loc)
+            body = _read_entry(z, i, res, loc, MAX_PICKLE_BYTES)
+            if body is None:
+                pk += 1
+            else:
+                if named:
+                    scan_pickle(body, res, loc)
+                pk += named or _scan_sniffed(body, res, loc)
+        elif low.split("/")[-1] == "config.json":
+            body = _read_entry(z, i, res, loc, MAX_CONFIG_BYTES)
             if body is not None:
-                scan_pickle(body, res, n[:120])
+                _scan_keras_config(body, res, loc)
+        elif low.endswith(OPAQUE_SUFFIXES) and not (low.endswith("model.weights.h5") and "config.json" in names):      # Keras's own weights file: numbers only
+            res.add("medium", "ARCHIVE_ENTRY_NOT_INSPECTED", "the scan cannot read inside this kind of file, so what it holds is unverified", loc)
     if not pk:
-        res.add("info", "NO_PICKLE_IN_ARCHIVE", "no pickle entry found in the archive")
+        res.add("info", "NO_PICKLE_IN_ARCHIVE", "no pickle entry found in the archive", prefix[:120])
+
+
+def _count_read(res: ScanResult, body: bytes) -> bytes:
+    res.unpacked += len(body)
+    return body
 
 
 def _read_entry(z: zipfile.ZipFile, info: zipfile.ZipInfo, res: ScanResult, loc: str, limit: int | None = None) -> bytes | None:
@@ -361,7 +452,7 @@ def _read_entry(z: zipfile.ZipFile, info: zipfile.ZipInfo, res: ScanResult, loc:
         return None
     try:
         with z.open(info) as fh:
-            return fh.read(limit)
+            return _count_read(res, fh.read(limit))
     except zipfile.BadZipFile as e:
         if "CRC" not in str(e):
             res.add("medium", "ZIP_ENTRY_UNREADABLE", "the entry is damaged, so its contents could not be inspected", loc)
@@ -375,7 +466,7 @@ def _read_entry(z: zipfile.ZipFile, info: zipfile.ZipInfo, res: ScanResult, loc:
     try:
         with z.open(info) as fh:
             fh._expected_crc = None          # CPython's ZipExtFile skips the checksum test when this is None
-            return fh.read(limit)
+            return _count_read(res, fh.read(limit))
     except Exception:  # noqa: BLE001
         res.add("medium", "ZIP_ENTRY_UNREADABLE", "the entry is damaged, so its contents could not be inspected", loc)
         return None

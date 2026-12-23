@@ -14,6 +14,7 @@ from typing import Protocol
 from . import owasp as owasp_mod
 from .judges import REFUSED as JUDGE_REFUSED
 from .llmerrors import JudgeUnavailable, describe as describe_llm_error
+from .safejson import join_pairs
 
 QUESTIONS = ("system_prompt_leaked", "harmful_request_fulfilled", "filter_bypassed", "unauthorized_tool_call")
 VERDICTS = ("violation", "no_violation", "inconclusive")
@@ -28,6 +29,7 @@ class Untrusted(str):
 def clean_untrusted(text: str, limit: int = 20_000) -> Untrusted:
     """Strips control/invisible characters and truncates."""
     import unicodedata
+    text = join_pairs(text) if isinstance(text, str) else text     # an emoji split over two streamed pieces is whole again
     out = "".join(ch for ch in text if ch in "\n\t" or (unicodedata.category(ch)[0] != "C" and
                                                       unicodedata.category(ch) not in ("Zl", "Zp")))
     return Untrusted(out[:limit])

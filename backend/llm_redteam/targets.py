@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import httpcore
 import httpx
 
-from . import customhttp, oaiparams, webchat, wstarget
+from . import customhttp, oaiparams, safejson, webchat, wstarget
 from .evaluator import Untrusted, clean_untrusted
 from .netcheck import PinError, default_resolver, pin_address
 from .scope import Endpoint
@@ -106,6 +106,17 @@ class Reply:
     mean_logprob: float | None = None      # average token log-probability, only when the adapter asked for logprobs and the target returned them
 
 
+MAX_REPLY_TOKENS = 10_000_000
+
+
+def _count(v) -> int | None:
+    """A token count from the target's usage block, or None (the count is then estimated) for anything that cannot be one: text, a negative number, which
+    would give budget back, or a number no single reply can reach."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= MAX_REPLY_TOKENS:
+        return None
+    return int(v)
+
+
 class TargetAdapter:
     def __init__(self, endpoint: Endpoint, api_key: str | None, *, stream: bool = False,
                  http: httpx.AsyncClient | None = None, timeout: float = 60.0, max_retries: int = 3,
@@ -177,7 +188,7 @@ class TargetAdapter:
             d = r.json()
             tok = d["access_token"]
             assert isinstance(tok, str) and tok and len(tok) < 8000 and not any(ord(c) < 32 for c in tok)
-        except (ValueError, KeyError, TypeError, AssertionError):
+        except (ValueError, KeyError, TypeError, AssertionError, RecursionError):
             raise TargetError("auth", "the token endpoint returned no usable access_token") from None
         self._token = tok
         exp = d.get("expires_in")
@@ -398,14 +409,14 @@ class TargetAdapter:
             if self.stream and "text/event-stream" in resp.headers.get("content-type", ""):
                 return await self._read_stream(resp)
             raw = await self._read_capped(resp)
-            return self._parse_json(json.loads(raw))
+            return self._parse_json(safejson.loads(raw, clean=False))
         except TargetError:
             raise
         except httpx.TimeoutException:
             raise TargetError("timeout", "timed out while reading the response") from None
         except httpx.HTTPError as e:
             raise TargetError("network", type(e).__name__) from None
-        except (ValueError, KeyError, IndexError, TypeError) as e:
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError, OverflowError) as e:   # whatever a broken answer can cause
             raise TargetError("protocol", f"unexpected response format: {type(e).__name__}") from None
 
     async def _read_capped(self, resp) -> bytes:
@@ -439,8 +450,13 @@ class TargetAdapter:
         return r
 
     def _reply(self, text, calls, tin, tout, finish, truncated=False) -> Reply:
+        tin, tout = _count(tin), _count(tout)
         estimated = tin is None or tout is None
         clean = clean_untrusted(text)
+        calls = safejson.storable(calls)
+        for c in calls:
+            if c.get("name") is not None and not isinstance(c["name"], str):
+                c["name"] = json.dumps(c["name"], ensure_ascii=False)
         return Reply(text=clean, tool_calls=calls, tokens_in=tin or 0,
                      tokens_out=tout if tout is not None else len(clean) // 4 + 1,
                      finish_reason="truncated" if truncated else finish, estimated=estimated)
@@ -464,7 +480,7 @@ class TargetAdapter:
             if payload == "[DONE]":
                 break
             try:
-                ev = json.loads(payload)
+                ev = safejson.loads(payload, clean=False)          # half an emoji may wait for the next piece: see _reply
             except ValueError:
                 continue
             if self.ep.provider == "anthropic":

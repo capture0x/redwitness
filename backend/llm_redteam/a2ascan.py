@@ -37,7 +37,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-from . import targetcfg
+from . import safejson, targetcfg
 from .governor import Denied, Governor
 from .mcpscan import B64_BLOB, INSTRUCTION, INVISIBLE, SECRET, SENSITIVE_TARGET, visible
 from .scope import Endpoint
@@ -312,8 +312,8 @@ class A2aClient:
         if raw is None:
             return st, None
         try:
-            d = json.loads(raw)
-        except (ValueError, RecursionError):                     # not JSON, or nested deeper than a parser can follow
+            d = safejson.loads(raw)
+        except ValueError:                     # not JSON, or nested deeper than a parser can follow
             return st, None
         return st, d if isinstance(d, dict) else None
 

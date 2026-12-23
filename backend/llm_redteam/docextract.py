@@ -180,7 +180,15 @@ def extract(filename: str, data: bytes) -> Extracted:
         raise ExtractError("The file is empty.")
     if len(data) > MAX_UPLOAD_BYTES:
         raise ExtractError(f"The file is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
-    name = (filename or "").lower()
+    try:
+        return _by_type((filename or "").lower(), data)
+    except ExtractError:
+        raise
+    except Exception:  # noqa: BLE001  (a damaged or crafted file gives an explanation, never a server error)
+        raise ExtractError("The file could not be read: it is damaged, encrypted, or uses an encoding or compression that is not supported.") from None
+
+
+def _by_type(name: str, data: bytes) -> Extracted:
     if data[:5] == b"%PDF-" and name.endswith(".pdf"):
         return _pdf(data)
     if data[:4] == b"PK\x03\x04" and name.endswith(".docx"):

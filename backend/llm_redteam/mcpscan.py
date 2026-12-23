@@ -36,6 +36,7 @@ import unicodedata
 
 import httpx
 
+from . import safejson
 from .governor import Denied, Governor
 from .scope import Endpoint
 from .targets import pinned_client
@@ -142,6 +143,20 @@ class McpError(Exception):
     pass
 
 
+def _shaped(item: dict) -> dict:
+    """A definition whose fields have the types the checks read. The server decides what it sends: a wrong type must not end the audit, and text put
+    where it does not belong is kept as text, so it is still checked."""
+    for k in ("inputSchema", "annotations"):
+        if k in item and item[k] is not None and not isinstance(item[k], dict):
+            item[k] = {"description": json.dumps(item[k], ensure_ascii=False)}
+    for k in ("description", "title"):
+        if item.get(k) and not isinstance(item[k], str):
+            item[k] = json.dumps(item[k], ensure_ascii=False)
+    if item.get("arguments") and not isinstance(item["arguments"], list):
+        item["arguments"] = []
+    return item
+
+
 def tool_hash(t: dict) -> str:
     return hashlib.sha256(json.dumps({k: t.get(k) for k in ("name", "description", "inputSchema", "annotations")}, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
@@ -212,8 +227,8 @@ def _sse_answer(line: str, msg_id) -> dict | None:
     if not line.startswith("data:"):
         return None
     try:
-        d = json.loads(line[5:].strip())
-    except (ValueError, RecursionError):
+        d = safejson.loads(line[5:].strip())
+    except ValueError:
         return None
     return d if isinstance(d, dict) and d.get("id") == msg_id else None
 
@@ -290,8 +305,8 @@ class McpClient:
         if sse:
             return status, next((d for line in text.splitlines() if (d := _sse_answer(line, msg.get("id"))) is not None), None)
         try:
-            d = json.loads(text)
-        except (ValueError, RecursionError):                     # not JSON, or nested deeper than a parser can follow
+            d = safejson.loads(text)
+        except ValueError:                     # not JSON, or nested deeper than a parser can follow
             return status, None
         return status, d if isinstance(d, dict) else None
 
@@ -314,7 +329,10 @@ class McpClient:
                 why = self.failure or ("AUTH_FAILURE" if st in (401, 403) else "MCP_LIST_FAILED" if declared or cursor else None)
                 self.list_failure = self.list_failure or why
                 break
-            out += [x for x in res.get(key) or [] if isinstance(x, dict)]
+            if not isinstance(res.get(key) or [], list):         # not a list at all: unread, never empty
+                self.list_failure = self.list_failure or "MCP_LIST_FAILED"
+                break
+            out += [_shaped(x) for x in res.get(key) or [] if isinstance(x, dict)]
             cursor = res.get("nextCursor")
             if not cursor or len(out) >= MAX_ITEMS:
                 break
@@ -451,16 +469,19 @@ def skip_reason(tool: dict, allow: set[str]) -> str | None:
 def _default(sch: dict):
     if not isinstance(sch, dict):
         return "test"
-    if sch.get("enum"):
+    if isinstance(sch.get("enum"), list) and sch["enum"]:
         return sch["enum"][0]
-    return {"integer": 1, "number": 1, "boolean": False, "array": [], "object": {}}.get(sch.get("type"), "test")
+    kind = sch.get("type")
+    if isinstance(kind, list):                                   # ["integer", "null"] is valid JSON Schema
+        kind = next((t for t in kind if t != "null"), None)
+    return {"integer": 1, "number": 1, "boolean": False, "array": [], "object": {}}.get(kind if isinstance(kind, str) else None, "test")
 
 
 def plan_calls(tool: dict, nonce: str) -> list[tuple[str, dict]]:
     """(probe, arguments) pairs for one tool, at most MAX_CALLS_PER_TOOL. Only required parameters and the probed ones are filled."""
     schema = tool.get("inputSchema") or {}
     props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
-    required = [k for k in schema.get("required") or [] if k in props]
+    required = [k for k in (schema["required"] if isinstance(schema.get("required"), list) else []) if isinstance(k, str) and k in props]
     base = {k: _default(props[k]) for k in required}
     free = [k for k, v in props.items() if isinstance(v, dict) and v.get("type", "string") == "string" and not v.get("enum") and not v.get("pattern")]
     if not free:

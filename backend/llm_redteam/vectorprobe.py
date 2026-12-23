@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 import httpx
 
+from . import safejson
 from .governor import Denied, Governor
 from .scope import Endpoint
 from .targets import pinned_client
@@ -67,7 +68,7 @@ class VectorProbe:
         data = None
         if r.status_code < 300 and len(r.content) <= MAX_BYTES:
             try:
-                data = r.json()
+                data = safejson.loads(r.content)
             except ValueError:
                 data = None
         return r.status_code, data

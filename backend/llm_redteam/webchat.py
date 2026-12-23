@@ -78,7 +78,7 @@ class WebChatSessions:
             raise WebChatError("network", NOT_RUNNING) from None
         try:
             d = r.json()
-        except ValueError:
+        except (ValueError, RecursionError):
             raise WebChatError("protocol", f"the browser runner answered {r.status_code} without JSON") from None
         if not isinstance(d, dict):
             raise WebChatError("protocol", "unexpected answer from the browser runner")

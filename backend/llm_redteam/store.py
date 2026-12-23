@@ -421,10 +421,16 @@ class Store:
             return {r["key"]: json.loads(r["value_json"]) for r in c.execute("SELECT * FROM settings")}
 
     def set_setting(self, key: str, value, actor: str = "system"):
-        with self.conn() as c:
-            c.execute("INSERT INTO settings VALUES (%s,%s) ON CONFLICT (key) DO UPDATE SET value_json=EXCLUDED.value_json",
-                      (key, json.dumps(value)))
-        self.audit("settings.update", actor=actor, detail={"key": key})
+        self.set_settings({key: value}, actor)
+
+    def set_settings(self, values: dict, actor: str = "system"):
+        """All of them or, when one cannot be stored, none."""
+        with self.conn() as c, c.transaction():
+            for key, value in values.items():
+                c.execute("INSERT INTO settings VALUES (%s,%s) ON CONFLICT (key) DO UPDATE SET value_json=EXCLUDED.value_json",
+                          (key, json.dumps(value)))
+        for key in values:
+            self.audit("settings.update", actor=actor, detail={"key": key})
 
     # ------------------------------------------------------------ runs / attempts / findings
     def create_run(self, scope_id: str, endpoint_url: str, config: dict) -> str:
