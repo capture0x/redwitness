@@ -559,7 +559,7 @@ def create_app(dsn: str | None = None, keyring: Keyring | None = None, judge_fac
             return bool(key.value) or key.oauth is not None or bool(key.extra)
         return bool(key)
 
-    app = FastAPI(title="RedWitness", version="1.9.3", default_response_class=StorableJSONResponse)
+    app = FastAPI(title="RedWitness", version="1.9.4", default_response_class=StorableJSONResponse)
     hosts = ["localhost", "127.0.0.1", "testserver"] + [h for h in os.environ.get("REDWITNESS_ALLOWED_HOSTS", "").split(",") if h]
     app.state.store, app.state.keyring, app.state.live, app.state.auth = store, ring, live, auth
 

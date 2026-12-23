@@ -32,11 +32,11 @@ export default function CompareRuns({ run }: { run: any }) {
         {!same.length && <Hint>No other run of this target yet; runs of other targets are listed.</Hint>}</div>
       {cmp && <>
         {!cmp.same_target && <Hint className="text-amber-300">The two runs tested different targets.</Hint>}
-        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-5" data-testid="compare-result">{GROUPS.map(([k, label, tone, help]) => (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="compare-result">{GROUPS.map(([k, label, tone, help]) => (
           <div key={k} className="rounded-xl border border-white/10 bg-white/[0.02] p-3" data-testid={`compare-${k}`}>
             <div className="flex items-center justify-between"><Badge tone={tone}>{label}</Badge><span className="text-lg font-semibold text-white">{cmp[k].length}</span></div>
             <p className="mt-1 text-[11px] text-slate-500">{help}</p>
-            <div className="mt-2 space-y-1">{cmp[k].map((x: any) => <div key={x.case_id} className="flex items-center gap-1.5 text-xs text-slate-300"><Badge tone={SEV_TONE[x.severity]}>{sevLabel(x.severity)}</Badge><span className="truncate" title={x.case_id}>{x.title}</span></div>)}</div>
+            <div className="mt-2 space-y-1">{cmp[k].map((x: any) => <div key={x.case_id} className="flex items-start gap-1.5 text-xs text-slate-300"><Badge tone={SEV_TONE[x.severity]} className="shrink-0 whitespace-nowrap">{sevLabel(x.severity)}</Badge><span className="min-w-0 break-words pt-0.5" title={x.case_id}>{x.title}</span></div>)}</div>
           </div>))}</div>
       </>}
     </CardContent></Card>
