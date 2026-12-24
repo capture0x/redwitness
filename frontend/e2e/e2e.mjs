@@ -923,6 +923,7 @@ async function controlsBlock() {
   check("targets: Create scope opens the scope form with the target filled in", (await page.locator("label:text-is('Name') + input").inputValue()) === "UI target renamed scope"
     && (await page.locator(ph("https://")).first().inputValue()) === `${MOCK}/v1/chat/completions`);
   await page.goto(BASE + "/targets"); await sleep(1200);
+  check("targets: the delete button says what it deletes", (await page.getByRole("button", { name: "Delete target UI target renamed", exact: true }).count()) === 1);
   accept(); await near("UI target renamed", "button[contains(@class, 'text-red-300')]").click(); await sleep(1200);
   check("targets: delete removes it after the confirmation", !(await api("GET", "/targets")).json.some((t) => t.id === tg.id));
 

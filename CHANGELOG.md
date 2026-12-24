@@ -2,6 +2,13 @@
 
 All notable changes to RedWitness are listed here, newest first. Each version is also published on the [Releases](https://github.com/capture0x/redwitness/releases) page with its `.deb` package.
 
+## Unreleased
+
+### Fixed
+
+- **Targets:** the delete button has a name (*Delete target …*), so a screen reader says what it does; it also shows *Delete* on hover.
+- **Card headers:** the icon stays at the top right of the card when the description is long, instead of dropping to a line of its own (Settings, Defense efficacy).
+
 ## [1.9.4](https://github.com/capture0x/redwitness/releases/tag/v1.9.4) - 2026-12-23
 
 ### Fixed

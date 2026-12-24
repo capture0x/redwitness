@@ -104,7 +104,7 @@ export default function Targets() {
               {can("admin") && <Link href={`/scopes?target=${t.id}`}><Button size="sm" variant="secondary"><ShieldCheck className="h-3.5 w-3.5" />Create scope</Button></Link>}
               {can("operator") && <>{t.has_key && <Button size="sm" variant="ghost" onClick={() => clearKey(t)}>Forget key</Button>}
                 <Button size="sm" variant="outline" onClick={() => openEdit(t)}><Pencil className="h-3.5 w-3.5" />Edit</Button>
-                <Button size="sm" variant="ghost" className="text-red-300" onClick={() => del(t)}><Trash2 className="h-3.5 w-3.5" /></Button></>}
+                <Button size="sm" variant="ghost" className="text-red-300" aria-label={`Delete target ${t.name}`} title="Delete" onClick={() => del(t)}><Trash2 className="h-3.5 w-3.5" /></Button></>}
             </div></CardContent></Card>))}</div>)}</ListDisplay>
     </>
   );

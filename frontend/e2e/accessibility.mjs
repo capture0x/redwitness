@@ -42,6 +42,13 @@ try {
         {rows => <p>{rows[0].label}</p>}
       </ListDisplay>;
     }
+    function Headers() {
+      const text = "Runs the same test library against an unprotected and a protected version of an application and measures how many attacks the defense stopped. ".repeat(3);
+      return <Card data-testid="headers">
+        <CardHeader data-testid="icon-header"><div><CardTitle>With an icon</CardTitle><CardDescription>{text}</CardDescription></div><svg width="16" height="16"/></CardHeader>
+        <CardHeader data-testid="button-header"><div><CardTitle>With a button</CardTitle><CardDescription>{text}</CardDescription></div><Button>Action</Button></CardHeader>
+      </Card>;
+    }
     function Labels() {
       const [late, setLate] = useState(false);
       return <TooltipProvider><div style={{maxWidth:420, margin:"16px auto"}}>
@@ -89,7 +96,7 @@ try {
         </Tabs>
       </CardContent>
     </Card>;
-    createRoot(document.getElementById("root")).render(location.search === "?records" ? <Records/> : location.search === "?labels" ? <Labels/> : location.search === "?login" ? <Login/> : location.search ? controls : <>
+    createRoot(document.getElementById("root")).render(location.search === "?records" ? <Records/> : location.search === "?labels" ? <Labels/> : location.search === "?login" ? <Login/> : location.search === "?headers" ? <Headers/> : location.search ? controls : <>
       <Card style={{maxWidth:420, margin:"24px auto"}}>
       <CardHeader><div><CardTitle>Appearance</CardTitle>
       <CardDescription>Choose a theme or follow your device settings.</CardDescription></div></CardHeader>
@@ -196,6 +203,20 @@ try {
   await page.getByRole("button", {name:"Show late field"}).click();
   await page.getByLabel("Late field", {exact:true}).waitFor();
   console.log("Labels tied to their fields without ids passed");
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height:800 });
+    await page.goto("http://example.invalid/?headers");
+    await page.addStyleTag({path:css});
+    await page.addScriptTag({path:path.join(dir, "bundle.js")});
+    const at = await page.getByTestId("icon-header").evaluate(el => {
+      const [text, icon] = [...el.children].map(c => c.getBoundingClientRect());
+      return { sameLine: Math.abs(icon.top - text.top) < 2, right: icon.left >= text.right, size: icon.width, wide: document.documentElement.scrollWidth <= innerWidth };
+    });
+    assert.deepEqual(at, { sameLine: true, right: true, size: 16, wide: true }, width + " px icon stays beside a long header text");
+    // Only an icon is kept on the line; a button still gets its own line below a long text.
+    assert.ok(await page.getByTestId("button-header").evaluate(el => el.children[1].getBoundingClientRect().top >= el.children[0].getBoundingClientRect().bottom), width + " px button wraps");
+  }
+  console.log("Card header icons stay beside the title passed");
   const check = async id => assert.equal(await page.getByTestId("theme-" + id).getAttribute("aria-checked"), "true");
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({width, height:800});
