@@ -552,6 +552,30 @@ Restart after editing `.env`: `docker compose up -d`.
 
 > **Choose a capable judge.** Small or local models as the judge cause false negatives. A strong model (Claude Sonnet/Opus class, GPT-4o class) is strongly recommended; the UI warns you when it detects signs of a small model.
 
+#### A hosted OpenAI-compatible judge
+
+Any server that speaks the OpenAI chat-completions API with a bearer key can be the judge. Put the key in `.env` under a name of your choice, then restart with `docker compose up -d`:
+
+```dotenv
+JUDGE_API_KEY=<secret>
+```
+
+*Settings → Judge LLM* (the host and the model below are placeholders):
+
+| Field | Value |
+|---|---|
+| Provider | `openai_compat` |
+| Model | `your-model-id` |
+| Endpoint URL | `https://llm.example.com/v1/chat/completions` |
+| Ask for structured output (JSON Schema) | on |
+| API key environment variable name | `JUDGE_API_KEY` |
+
+- **Endpoint URL is the full address**, `/chat/completions` included. (A *target* takes the base URL, for example `https://llm.example.com/v1`; the judge does not.)
+- **Enter the variable's name, not the key.** The key stays in `.env`. With `openai_compat` an empty name means that no key is sent.
+- **Leave structured output on.** A server that refuses it is asked again without it.
+- **The judge's provider sees your test data:** the test messages and the target's replies are sent to it. Choose one that is allowed to receive them. The signed scope authorizes testing the target; it does not cover this.
+- **Check the model before you rely on it.** `docker compose exec backend python -m llm_redteam.judgeeval --provider openai_compat --url https://llm.example.com/v1/chat/completions --model your-model-id --key-env JUDGE_API_KEY` measures missed findings and false alarms on labelled examples (see [Judge accuracy](docs/JUDGE_ACCURACY.md)).
+
 ### Environment variables
 
 Template: [`.env.example`](.env.example). In Docker **all** variables in `.env` are passed to the backend container.

@@ -8,6 +8,11 @@ All notable changes to RedWitness are listed here, newest first. Each version is
 
 - **Targets:** the delete button has a name (*Delete target …*), so a screen reader says what it does; it also shows *Delete* on hover.
 - **Card headers:** the icon stays at the top right of the card when the description is long, instead of dropping to a line of its own (Settings, Defense efficacy).
+- **Settings → Judge LLM:** with `openai_compat` the key field no longer says that an empty name means `ANTHROPIC_API_KEY`; no key is sent then. The help text of *Endpoint URL* says that the full address is needed.
+
+### Documentation
+
+- **README:** how to set up a hosted OpenAI-compatible judge ([#34](https://github.com/capture0x/redwitness/issues/34)).
 
 ## [1.9.4](https://github.com/capture0x/redwitness/releases/tag/v1.9.4) - 2026-12-23
 

@@ -102,7 +102,11 @@ async function runMock() {
 
   // --- settings: local judge
   await page.goto(BASE + "/settings"); await sleep(800);
+  const keyHint = () => page.locator("label:text-is('API key environment variable name') + input").first().getAttribute("placeholder");
+  const hintAnthropic = await keyHint();
   await page.locator("select").first().selectOption("openai_compat"); await sleep(300);
+  const hintCompat = await keyHint();
+  check("settings: the key field's hint follows the provider (openai_compat sends no key when it is empty)", /ANTHROPIC_API_KEY/.test(hintAnthropic || "") && /no key is sent/.test(hintCompat || ""), `${hintAnthropic} | ${hintCompat}`);
   await page.fill("label:text-is('Model') + input", "mock-judge"); await page.fill("label:text-is('Endpoint URL') + input", `${MOCK}/judge/v1/chat/completions`);
   await page.click("button:has-text('Save')"); await sleep(1000); await shot("03-settings");
   const st = (await api("GET", "/settings")).json;
